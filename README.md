@@ -4,16 +4,17 @@
 
 ## 概念
 
-**模块** = 一个包含 `inc/` 或 `src/` 的目录：
+**模块** = 一个包含 `inc/`、`src/` 或 `proto/` 的目录：
 
 | 目录内容 | 生成的 target 类型 |
 | --- | --- |
 | `src/` 里有 `main.cpp`（`main.cc/.cxx/.c`） | 可执行文件 |
-| 有 `src/`（无 main） | `STATIC` 库 |
+| 有 `src/`（无 main）或 `proto/` | `STATIC` 库 |
 | 只有 `inc/` | `INTERFACE`（纯头文件）库 |
 
 - `<module>/inc` 是对外暴露的头文件根目录（消费者的 include 根）。
 - `<module>/src` 是实现源文件。
+- `<module>/proto` 是 protobuf 定义，`protoc` 生成的 `.pb.h` 作为模块公共头。
 
 ## 用法
 
@@ -54,6 +55,21 @@ module_deps_options(code/tools/t1
 ```
 
 纯头文件模块没有编译单元，调用会报错（应加 `src/` 或改用 `module_deps_link`）。
+
+### Protobuf 支持
+
+把 `.proto` 放到 `<module>/proto/` 下即自动接入 `protoc`：
+
+```
+code/proto/api/proto/greeting.proto   # -> 生成 greeting.pb.cc / greeting.pb.h
+```
+
+- 配置期运行 `protoc --cpp_out` 生成到构建目录，`.pb.cc` 编入模块库（支持 `proto/` 子目录与同模块 proto 互 import）；
+- 生成的 `.pb.h` 作为模块**公共头**暴露（BUILD 与 INSTALL 都带上）；
+- protobuf 作为外部依赖以 **PUBLIC** 传播（消费者需要 protobuf 头/库），导出时 `Config.cmake` 自动 `find_dependency(Protobuf)`；
+- 优先使用 protobuf 的 CMake CONFIG 包（现代 protobuf 链接需 abseil，自带依赖），找不到再回退 `FindProtobuf`。
+
+依赖：系统需有 `protoc` 与 libprotobuf 开发头（如 `protobuf-dev`）。`protobuf` 用例验证 proto-only、含 inc/src 的 proto 模块，以及最终可执行程序链接运行（输出 `9`）。
 
 ### 静态检查（可选，推荐）
 
@@ -187,6 +203,7 @@ ctest --test-dir build --output-on-failure
 | `positive_check_strict` | 编译通过 | 公共头自包含，通过严格检查 |
 | `positive_external_link` | 编译通过 | `module_deps_link` 挂外部 target |
 | `positive_module_options` | 编译通过 | `module_deps_options` 的宏 + 生成头目录生效 |
+| `protobuf` | 编译通过 | `proto/` 代码生成、公共头暴露、可执行程序链接运行（9） |
 | `neg_transitive_i1` | 编译失败 | 只依赖 t2，却 include 间接依赖 i1 → `No such file`（两跳） |
 | `neg_transitive_t1` | 编译失败 | 只依赖 t2，却 include t2 的私有依赖 t1 → `No such file`（一跳） |
 | `neg_sibling_t2` | 编译失败 | 只依赖 t1，却 include 兄弟模块 t2 → `No such file` |

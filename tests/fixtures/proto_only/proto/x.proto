@@ -1,0 +1,7 @@
+syntax = "proto3";
+
+package ponly;
+
+message X {
+  int32 a = 1;
+}

@@ -1,15 +1,18 @@
 # module_deps.cmake
 # -----------------------------------------------------------------------------
 # Convention
-#   A "module" is any directory that contains an `inc/` and/or a `src/`:
+#   A "module" is any directory that contains an `inc/`, `src/` and/or `proto/`:
 #
 #       <module>/inc   -> public headers (the include root handed to consumers)
 #       <module>/src   -> implementation sources
+#       <module>/proto -> *.proto files; protoc generates .pb.cc (compiled in) and
+#                         .pb.h (exposed as public headers). Protobuf is linked
+#                         PUBLIC so consumers get protobuf headers/libs.
 #
 #   Target kind is inferred from the directory contents:
-#       * `src/` contains a `main.*`  -> executable
-#       * `src/` present (no main)    -> STATIC library
-#       * only `inc/`                 -> INTERFACE (header-only) library
+#       * `src/` contains a `main.*`        -> executable
+#       * `src/` (no main) or `proto/`      -> STATIC library
+#       * only `inc/`                       -> INTERFACE (header-only) library
 #
 # API
 #       module_deps(<module> [<dependency> ...])
@@ -161,9 +164,10 @@ function(module_deps module)
 
   set(_inc "${_dir}/inc")
   set(_src "${_dir}/src")
-  if(NOT IS_DIRECTORY "${_inc}" AND NOT IS_DIRECTORY "${_src}")
+  set(_proto_dir "${_dir}/proto")
+  if(NOT IS_DIRECTORY "${_inc}" AND NOT IS_DIRECTORY "${_src}" AND NOT IS_DIRECTORY "${_proto_dir}")
     message(FATAL_ERROR
-      "module_deps: '${_dir}' is not a module (needs an inc/ or src/ directory)")
+      "module_deps: '${_dir}' is not a module (needs an inc/, src/ or proto/ directory)")
   endif()
 
   _module_deps_target_name(_tgt "${module}")
@@ -191,6 +195,44 @@ function(module_deps module)
     endif()
   endif()
 
+  # Protobuf: *.proto under <module>/proto are generated with protoc, compiled
+  # into the module, and their generated .pb.h are part of the module headers.
+  set(_has_proto FALSE)
+  set(_gen_dir "")
+  if(IS_DIRECTORY "${_proto_dir}")
+    file(GLOB_RECURSE _proto_files "${_proto_dir}/*.proto")
+    if(_proto_files)
+      set(_has_proto TRUE)
+      _module_deps_enable_protobuf()
+      get_property(_protoc GLOBAL PROPERTY MODULE_DEPS_PROTOC)
+      get_property(_protobuf_target GLOBAL PROPERTY MODULE_DEPS_PROTOBUF_TARGET)
+      set(_gen_dir "${CMAKE_CURRENT_BINARY_DIR}/module_deps_gen/${_tgt}")
+      file(MAKE_DIRECTORY "${_gen_dir}")
+      set(_proto_ctx "--proto_path=${_proto_dir}")
+      get_property(_pb_paths GLOBAL PROPERTY MODULE_DEPS_PROTOBUF_PROTO_PATHS)
+      foreach(_pi IN LISTS _pb_paths)
+        list(APPEND _proto_ctx "--proto_path=${_pi}")
+      endforeach()
+      foreach(_proto IN LISTS _proto_files)
+        file(RELATIVE_PATH _rel "${_proto_dir}" "${_proto}")
+        string(REGEX REPLACE "\\.proto$" "" _relbase "${_rel}")
+        get_filename_component(_reldir "${_relbase}" DIRECTORY)
+        if(_reldir)
+          file(MAKE_DIRECTORY "${_gen_dir}/${_reldir}")
+        endif()
+        set(_pb_cc "${_gen_dir}/${_relbase}.pb.cc")
+        set(_pb_h  "${_gen_dir}/${_relbase}.pb.h")
+        add_custom_command(
+          OUTPUT "${_pb_cc}" "${_pb_h}"
+          COMMAND "${_protoc}" ${_proto_ctx} "--cpp_out=${_gen_dir}" "${_proto}"
+          DEPENDS "${_proto}"
+          COMMENT "protoc ${module}/${_rel}"
+          VERBATIM)
+        list(APPEND _sources "${_pb_cc}")
+      endforeach()
+    endif()
+  endif()
+
   if(_is_exe)
     if(NOT _sources)
       message(FATAL_ERROR "module_deps: executable '${module}' has no sources")
@@ -199,10 +241,21 @@ function(module_deps module)
     if(IS_DIRECTORY "${_inc}")
       target_include_directories("${_tgt}" PRIVATE "${_inc}")
     endif()
-  elseif(IS_DIRECTORY "${_src}")
+    if(_has_proto)
+      target_include_directories("${_tgt}" PRIVATE "${_gen_dir}")
+      target_link_libraries("${_tgt}" PRIVATE ${_protobuf_target})
+    endif()
+  elseif(IS_DIRECTORY "${_src}" OR _has_proto)
     add_library("${_tgt}" STATIC ${_sources})
     if(IS_DIRECTORY "${_inc}")
       target_include_directories("${_tgt}" PUBLIC "$<BUILD_INTERFACE:${_inc}>")
+    endif()
+    if(_has_proto)
+      # Generated .pb.h are public API; consumers also need protobuf headers and
+      # libs, so expose both (external dependency, not a module-header leak).
+      target_include_directories("${_tgt}" PUBLIC "$<BUILD_INTERFACE:${_gen_dir}>")
+      target_link_libraries("${_tgt}" PUBLIC ${_protobuf_target})
+      set_property(GLOBAL PROPERTY "MODULE_DEPS_PROTO_${_tgt}" "${_gen_dir}")
     endif()
   else()
     add_library("${_tgt}" INTERFACE)
@@ -212,7 +265,7 @@ function(module_deps module)
   # Enforce: header dependencies are NOT transitive. A header-only module has no
   # translation unit of its own; a dependency it declared could only ever reach
   # consumers through its public headers, i.e. transitively. Reject that.
-  if(NOT _is_exe AND NOT IS_DIRECTORY "${_src}" AND _deps)
+  if(NOT _is_exe AND NOT IS_DIRECTORY "${_src}" AND NOT _has_proto AND _deps)
     message(FATAL_ERROR
       "module_deps: header-only module '${module}' cannot declare dependencies "
       "('${_deps}'). Header include dependencies are not transitive. Give the "
@@ -518,6 +571,16 @@ function(module_deps_install)
     list(SUBLIST ARGN ${_start} -1 _find_deps)
   endif()
 
+  # Any module using protobuf exposes protobuf::libprotobuf in its exported
+  # interface, so downstream must find Protobuf too.
+  get_property(_needs_proto GLOBAL PROPERTY MODULE_DEPS_NEEDS_PROTOBUF)
+  if(_needs_proto)
+    list(APPEND _find_deps "Protobuf")
+  endif()
+  if(_find_deps)
+    list(REMOVE_DUPLICATES _find_deps)
+  endif()
+
   foreach(_module IN LISTS _modules)
     _module_deps_target_name(_tgt "${_module}")
     if(NOT TARGET "${_tgt}")
@@ -531,12 +594,19 @@ function(module_deps_install)
       continue()
     endif()
 
-    if(_inc)
+    get_property(_gendir GLOBAL PROPERTY "MODULE_DEPS_PROTO_${_tgt}")
+    if(_inc OR _gendir)
       # Per-module include root: keeps headers isolated after install, so an
       # imported module exposes only its own headers (its deps stay LINK_ONLY,
       # i.e. not include-propagated) -- non-transitivity survives install.
       set(_incdest "${CMAKE_INSTALL_INCLUDEDIR}/${_tgt}")
-      install(DIRECTORY "${_inc}/" DESTINATION "${_incdest}")
+      if(_inc)
+        install(DIRECTORY "${_inc}/" DESTINATION "${_incdest}")
+      endif()
+      if(_gendir)
+        install(DIRECTORY "${_gendir}/" DESTINATION "${_incdest}"
+          FILES_MATCHING PATTERN "*.pb.h")
+      endif()
       install(TARGETS "${_tgt}" EXPORT "${_export}"
         ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
         LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
@@ -820,4 +890,72 @@ function(module_deps_export_includes outfile)
   file(WRITE "${outfile}" "${_json}")
   get_filename_component(_abs "${outfile}" ABSOLUTE)
   message(STATUS "module_deps: include-edge report written to ${_abs}")
+endfunction()
+
+# --- internal: locate protoc + libprotobuf once -------------------------------
+function(_module_deps_enable_protobuf)
+  get_property(_done GLOBAL PROPERTY MODULE_DEPS_PROTOBUF_ENABLED)
+  if(_done)
+    return()
+  endif()
+
+  set(_lib "")
+  set(_protoc "")
+  set(_incs "")
+
+  # Prefer protobuf's own CMake config: its protobuf::libprotobuf target carries
+  # the abseil dependencies that modern protobuf requires at link time.
+  find_package(protobuf CONFIG QUIET)
+  if(TARGET protobuf::libprotobuf)
+    set(_lib "protobuf::libprotobuf")
+    get_target_property(_incs protobuf::libprotobuf INTERFACE_INCLUDE_DIRECTORIES)
+    if(TARGET protobuf::protoc)
+      set(_protoc "protobuf::protoc")
+    endif()
+  endif()
+
+  # Fall back to the classic FindProtobuf module.
+  if(NOT _lib)
+    find_package(Protobuf REQUIRED)
+    set(_incs "${Protobuf_INCLUDE_DIRS}")
+    if(TARGET protobuf::libprotobuf)
+      set(_lib "protobuf::libprotobuf")
+    else()
+      set(_lib "${Protobuf_LIBRARIES}")
+    endif()
+    if(NOT _protoc AND Protobuf_PROTOC_EXECUTABLE)
+      set(_protoc "${Protobuf_PROTOC_EXECUTABLE}")
+    endif()
+  endif()
+
+  if(NOT _protoc)
+    if(Protobuf_PROTOC_EXECUTABLE)
+      set(_protoc "${Protobuf_PROTOC_EXECUTABLE}")
+    elseif(TARGET protobuf::protoc)
+      set(_protoc "protobuf::protoc")
+    else()
+      find_program(_protoc NAMES protoc)
+    endif()
+  endif()
+
+  if(NOT _lib OR NOT _protoc)
+    message(FATAL_ERROR
+      "module_deps: protobuf not found (need libprotobuf + protoc; install protobuf-dev)")
+  endif()
+
+  # Directories that contain the well-known google/protobuf/*.proto files.
+  set(_proto_paths "")
+  if(_incs)
+    foreach(_i IN LISTS _incs)
+      if(IS_DIRECTORY "${_i}")
+        list(APPEND _proto_paths "${_i}")
+      endif()
+    endforeach()
+  endif()
+
+  set_property(GLOBAL PROPERTY MODULE_DEPS_PROTOC "${_protoc}")
+  set_property(GLOBAL PROPERTY MODULE_DEPS_PROTOBUF_TARGET "${_lib}")
+  set_property(GLOBAL PROPERTY MODULE_DEPS_PROTOBUF_PROTO_PATHS "${_proto_paths}")
+  set_property(GLOBAL PROPERTY MODULE_DEPS_PROTOBUF_ENABLED TRUE)
+  set_property(GLOBAL PROPERTY MODULE_DEPS_NEEDS_PROTOBUF TRUE)
 endfunction()

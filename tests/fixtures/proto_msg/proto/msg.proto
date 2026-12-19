@@ -1,0 +1,7 @@
+syntax = "proto3";
+
+package protomod;
+
+message Ping {
+  int32 value = 1;
+}
