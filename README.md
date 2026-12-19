@@ -167,6 +167,14 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
+或直接用脚本：
+
+```bash
+./build.sh                              # configure + build + ctest
+./build.sh --clean -i /tmp/prefix       # 清理后构建测试，再安装到 /tmp/prefix
+./build.sh --test-only                  # 仅跑测试
+```
+
 `tests/` 下的用例验证可见性规则：
 
 | 用例 | 期望 | 说明 |
