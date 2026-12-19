@@ -442,3 +442,96 @@ function(module_deps_check)
     message(FATAL_ERROR "module_deps_check failed:\n  - ${_joined}")
   endif()
 endfunction()
+
+# -----------------------------------------------------------------------------
+# module_deps_install()
+#   Add install + export rules for all declared modules, packaged as a CMake
+#   package so downstream projects can `find_package(<PROJECT_NAME> CONFIG)` and
+#   link the namespaced targets `<PROJECT_NAME>::<target>`.
+#
+#   Installs:
+#     * library targets into CMAKE_INSTALL_LIBDIR, executables into CMAKE_INSTALL_BINDIR
+#     * each module's inc/ contents into a per-module root
+#       CMAKE_INSTALL_INCLUDEDIR/<target> (preserves non-transitive isolation)
+#     * <PROJECT_NAME>Targets.cmake (export set), <PROJECT_NAME>Config.cmake and
+#       <PROJECT_NAME>ConfigVersion.cmake into lib/cmake/<PROJECT_NAME>
+#
+#   Requirements propagated by static modules (PRIVATE deps) become
+#   $<LINK_ONLY:...> references between namespaced targets, so linking one
+#   imported module also links its internal dependencies. External targets added
+#   with module_deps_link() are referenced by name in the exported interface;
+#   downstream must provide them (e.g. via find_package) as usual.
+# -----------------------------------------------------------------------------
+function(module_deps_install)
+  include(GNUInstallDirs)
+  include(CMakePackageConfigHelpers)
+
+  get_property(_modules GLOBAL PROPERTY MODULE_DEPS_MODULES)
+  if(NOT _modules)
+    return()
+  endif()
+
+  if(PROJECT_NAME STREQUAL "")
+    message(FATAL_ERROR "module_deps_install: PROJECT_NAME is empty; call project() first")
+  endif()
+
+  set(_pkg "${PROJECT_NAME}")
+  set(_export "${_pkg}Targets")
+  set(_namespace "${_pkg}::")
+  set(_cmakedir "${CMAKE_INSTALL_LIBDIR}/cmake/${_pkg}")
+
+  foreach(_module IN LISTS _modules)
+    _module_deps_target_name(_tgt "${_module}")
+    if(NOT TARGET "${_tgt}")
+      continue()
+    endif()
+    get_target_property(_type "${_tgt}" TYPE)
+    get_property(_inc GLOBAL PROPERTY "MODULE_DEPS_INC_${_tgt}")
+
+    if(_type STREQUAL "EXECUTABLE")
+      install(TARGETS "${_tgt}" RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+      continue()
+    endif()
+
+    if(_inc)
+      # Per-module include root: keeps headers isolated after install, so an
+      # imported module exposes only its own headers (its deps stay LINK_ONLY,
+      # i.e. not include-propagated) -- non-transitivity survives install.
+      set(_incdest "${CMAKE_INSTALL_INCLUDEDIR}/${_tgt}")
+      install(DIRECTORY "${_inc}/" DESTINATION "${_incdest}")
+      install(TARGETS "${_tgt}" EXPORT "${_export}"
+        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+        INCLUDES DESTINATION "${_incdest}")
+    else()
+      install(TARGETS "${_tgt}" EXPORT "${_export}"
+        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+    endif()
+  endforeach()
+
+  install(EXPORT "${_export}" NAMESPACE "${_namespace}"
+    DESTINATION "${_cmakedir}" FILE "${_export}.cmake")
+
+  set(_version "${PROJECT_VERSION}")
+  if(_version STREQUAL "")
+    set(_version "0.0.0")
+  endif()
+
+  set(_config_in "${CMAKE_CURRENT_BINARY_DIR}/${_pkg}Config.cmake.in")
+  file(WRITE "${_config_in}"
+    "@PACKAGE_INIT@\n\ninclude(\"\${CMAKE_CURRENT_LIST_DIR}/${_export}.cmake\")\n")
+  configure_package_config_file("${_config_in}"
+    "${CMAKE_CURRENT_BINARY_DIR}/${_pkg}Config.cmake"
+    INSTALL_DESTINATION "${_cmakedir}")
+  write_basic_package_version_file(
+    "${CMAKE_CURRENT_BINARY_DIR}/${_pkg}ConfigVersion.cmake"
+    VERSION "${_version}" COMPATIBILITY SameMajorVersion)
+
+  install(FILES
+    "${CMAKE_CURRENT_BINARY_DIR}/${_pkg}Config.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/${_pkg}ConfigVersion.cmake"
+    DESTINATION "${_cmakedir}")
+endfunction()

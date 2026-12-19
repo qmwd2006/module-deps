@@ -34,3 +34,11 @@ _add_case(neg_exe_dep                CONFIG_FAIL "is an executable")
 _add_case(neg_relative_bypass_check  CONFIG_FAIL "not a declared dependency")
 _add_case(neg_public_header_leak     CONFIG_FAIL "public headers must be self-contained")
 _add_case(neg_name_collision         CONFIG_FAIL "target-name collision")
+
+add_test(NAME install_export
+  COMMAND ${CMAKE_COMMAND}
+    -DBUILD_DIR=${CMAKE_BINARY_DIR}
+    -DPREFIX=${CMAKE_BINARY_DIR}/install-prefix
+    -DCONSUMER_SRC=${CMAKE_CURRENT_SOURCE_DIR}/install/consumer
+    -DCONSUMER_BIN=${CMAKE_BINARY_DIR}/install-consumer-build
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/install_test.cmake)

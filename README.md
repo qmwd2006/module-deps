@@ -60,6 +60,32 @@ module_deps_check()
 module_deps_check(STRICT_PUBLIC_HEADERS)   # inc/ 下的头文件不得 include 任何其他模块（含已声明依赖）
 ```
 
+### 安装与导出
+
+调用 `module_deps_install()` 后即可 `cmake --install`，把全部模块打包成标准 CMake 包：
+
+```cmake
+module_deps_install()
+```
+
+安装布局（`<target>` 即模块 target，如 `code_tools_t2`）：
+
+```
+include/<target>/...                 # 每个模块独立 include 根
+lib/lib<target>.a
+bin/<exe>
+lib/cmake/<PROJECT_NAME>/{<PROJECT_NAME>Config,ConfigVersion,Targets}.cmake
+```
+
+下游消费：
+
+```cmake
+find_package(module_deps_example CONFIG REQUIRED)
+target_link_libraries(app PRIVATE module_deps_example::code_tools_t2)
+```
+
+导入 target 只暴露自身 `include/<target>`，其依赖以 `$<LINK_ONLY:...>` 传递（只参与链接、不传播头文件路径）——**非传递隔离在安装后依然成立**。`install_export` 用例验证：正向消费者输出 `11`；只链接 t2 却 include i1 的消费者编译失败（`No such file`）。
+
 ## 可见性规则（由编译器强制）
 
 一个模块编译时只拥有两类 include 根：
@@ -117,6 +143,7 @@ ctest --test-dir build --output-on-failure
 | `neg_relative_bypass_check` | 配置失败 | 相对路径绕过 include 路径被 `module_deps_check()` 捕获 |
 | `neg_public_header_leak` | 配置失败 | 公共头 include 依赖头，被严格检查拒绝 |
 | `neg_name_collision` | 配置失败 | 两个模块归一后 target 名冲突被拒绝 |
+| `install_export` | 通过 | 安装后 `find_package` 消费成功，且非传递隔离仍成立 |
 
 ## 目录结构
 

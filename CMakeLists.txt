@@ -20,6 +20,9 @@ module_deps(code/bin/b1   code/tools/t1 code/tools/t2)
 # Configure-time static check: no include may reach a non-declared module.
 module_deps_check()
 
+# Install + export as package <PROJECT_NAME> (find_package/module_deps_example).
+module_deps_install()
+
 # -----------------------------------------------------------------------------
 # Tests
 # -----------------------------------------------------------------------------
