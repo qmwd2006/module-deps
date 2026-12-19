@@ -24,6 +24,7 @@ _add_case(positive_trailing_slash    PASS "")
 _add_case(positive_check             PASS "")
 _add_case(positive_check_strict      PASS "")
 _add_case(positive_external_link     PASS "")
+_add_case(positive_module_options    PASS "")
 _add_case(neg_transitive_i1          BUILD_FAIL "No such file")
 _add_case(neg_transitive_t1          BUILD_FAIL "No such file")
 _add_case(neg_sibling_t2             BUILD_FAIL "No such file")
@@ -34,6 +35,7 @@ _add_case(neg_exe_dep                CONFIG_FAIL "is an executable")
 _add_case(neg_relative_bypass_check  CONFIG_FAIL "not a declared dependency")
 _add_case(neg_public_header_leak     CONFIG_FAIL "public headers must be self-contained")
 _add_case(neg_name_collision         CONFIG_FAIL "target-name collision")
+_add_case(neg_options_headeronly     CONFIG_FAIL "header-only module")
 
 add_test(NAME install_export
   COMMAND ${CMAKE_COMMAND}

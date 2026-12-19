@@ -25,6 +25,9 @@
 #
 #       module_deps_link(<module> <target> ...)  # attach external/imported targets (PRIVATE)
 #       module_deps_check()                      # optional configure-time static include check
+#       module_deps_options(<module> [DEFINITIONS ...] [COMPILE_OPTIONS ...] [INCLUDE_DIRS ...])
+#       module_deps_install([FIND_DEPENDENCIES <pkg>...])
+#       module_deps_export_graph(<file> [JSON|DOT|MERMAID])
 #
 # Graph validation (configure-time errors): self-dependency, dependency cycles,
 # depending on an executable module, and (via module_deps_check) includes that
@@ -651,4 +654,70 @@ function(module_deps_export_graph outfile)
   file(WRITE "${outfile}" "${_out}")
   get_filename_component(_abs "${outfile}" ABSOLUTE)
   message(STATUS "module_deps: dependency graph (${_format}) written to ${_abs}")
+endfunction()
+
+# -----------------------------------------------------------------------------
+# module_deps_options(<module>
+#     [DEFINITIONS <def>...] [COMPILE_OPTIONS <opt>...] [INCLUDE_DIRS <dir>...])
+#   Per-module build configuration. Applies PRIVATE compile definitions, compile
+#   options and extra include directories (e.g. generated headers). Relative
+#   INCLUDE_DIRS resolve against MODULE_DEPS_SOURCE_ROOT. Header-only modules have
+#   no compilation unit, so this is rejected for them.
+# -----------------------------------------------------------------------------
+function(module_deps_options module)
+  cmake_path(NORMAL_PATH module)
+  _module_deps_target_name(_tgt "${module}")
+  if(NOT TARGET "${_tgt}")
+    message(FATAL_ERROR
+      "module_deps_options: module '${module}' is not declared; call module_deps() first")
+  endif()
+  get_target_property(_type "${_tgt}" TYPE)
+  if(_type STREQUAL "INTERFACE_LIBRARY")
+    message(FATAL_ERROR
+      "module_deps_options: header-only module '${module}' has no compilation unit; "
+      "add a src/ directory or use module_deps_link() for external targets")
+  endif()
+
+  set(_defs "")
+  set(_opts "")
+  set(_incs "")
+  set(_mode "")
+  foreach(_a IN LISTS ARGN)
+    if(_a STREQUAL "DEFINITIONS" OR _a STREQUAL "COMPILE_OPTIONS" OR _a STREQUAL "INCLUDE_DIRS")
+      set(_mode "${_a}")
+    elseif(_mode STREQUAL "DEFINITIONS")
+      list(APPEND _defs "${_a}")
+    elseif(_mode STREQUAL "COMPILE_OPTIONS")
+      list(APPEND _opts "${_a}")
+    elseif(_mode STREQUAL "INCLUDE_DIRS")
+      list(APPEND _incs "${_a}")
+    else()
+      message(FATAL_ERROR
+        "module_deps_options: unexpected argument '${_a}'; expected DEFINITIONS/COMPILE_OPTIONS/INCLUDE_DIRS first")
+    endif()
+  endforeach()
+
+  if(_defs)
+    target_compile_definitions("${_tgt}" PRIVATE ${_defs})
+  endif()
+  if(_opts)
+    target_compile_options("${_tgt}" PRIVATE ${_opts})
+  endif()
+  if(_incs)
+    get_property(_root GLOBAL PROPERTY MODULE_DEPS_SOURCE_ROOT)
+    if(NOT _root)
+      set(_root "${MODULE_DEPS_SOURCE_ROOT}")
+    endif()
+    set(_abs_incs "")
+    foreach(_d IN LISTS _incs)
+      if(IS_ABSOLUTE "${_d}")
+        set(_dd "${_d}")
+      else()
+        set(_dd "${_root}/${_d}")
+      endif()
+      cmake_path(NORMAL_PATH _dd)
+      list(APPEND _abs_incs "${_dd}")
+    endforeach()
+    target_include_directories("${_tgt}" PRIVATE ${_abs_incs})
+  endif()
 endfunction()

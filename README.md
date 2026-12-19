@@ -42,6 +42,19 @@ find_package(Threads REQUIRED)
 module_deps_link(code/tools/t1 Threads::Threads)   # PRIVATE，不向外传递
 ```
 
+### 模块级编译选项
+
+生成头文件目录、宏、编译选项等按模块用 `module_deps_options`（均为 PRIVATE，相对 `INCLUDE_DIRS` 以根目录解析）：
+
+```cmake
+module_deps_options(code/tools/t1
+  DEFINITIONS T1_FAST_PATH=1
+  COMPILE_OPTIONS -Wall
+  INCLUDE_DIRS build/generated/t1)
+```
+
+纯头文件模块没有编译单元，调用会报错（应加 `src/` 或改用 `module_deps_link`）。
+
 ### 静态检查（可选，推荐）
 
 编译器只能挡住「头文件不在 include 路径」的情况；相对路径 `#include "../../other/inc/x.hpp"` 能绕过 include 路径隔离。`module_deps_check()` 在配置期扫描每个模块 `inc/`、`src/` 里的 `#include`，把它解析到具体文件，如果落到「自身或已声明依赖」之外的模块就报错：
@@ -151,6 +164,7 @@ ctest --test-dir build --output-on-failure
 | `positive_check` | 编译通过 | 合法依赖图通过 `module_deps_check()` |
 | `positive_check_strict` | 编译通过 | 公共头自包含，通过严格检查 |
 | `positive_external_link` | 编译通过 | `module_deps_link` 挂外部 target |
+| `positive_module_options` | 编译通过 | `module_deps_options` 的宏 + 生成头目录生效 |
 | `neg_transitive_i1` | 编译失败 | 只依赖 t2，却 include 间接依赖 i1 → `No such file`（两跳） |
 | `neg_transitive_t1` | 编译失败 | 只依赖 t2，却 include t2 的私有依赖 t1 → `No such file`（一跳） |
 | `neg_sibling_t2` | 编译失败 | 只依赖 t1，却 include 兄弟模块 t2 → `No such file` |
@@ -161,6 +175,7 @@ ctest --test-dir build --output-on-failure
 | `neg_relative_bypass_check` | 配置失败 | 相对路径绕过 include 路径被 `module_deps_check()` 捕获 |
 | `neg_public_header_leak` | 配置失败 | 公共头 include 依赖头，被严格检查拒绝 |
 | `neg_name_collision` | 配置失败 | 两个模块归一后 target 名冲突被拒绝 |
+| `neg_options_headeronly` | 配置失败 | 纯头文件模块设置编译选项被拒绝 |
 | `install_export` | 通过 | 安装后 `find_package` 消费成功，且非传递隔离仍成立 |
 | `graph_export` | 通过 | 依赖图 JSON 结构正确（4 模块、t2→t1） |
 | `external_dep_install` | 通过 | 导出包 `find_dependency(Threads)` 自动生效 |
