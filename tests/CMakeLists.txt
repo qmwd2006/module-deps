@@ -26,6 +26,14 @@ _add_case(positive_check_strict      PASS "")
 _add_case(positive_external_link     PASS "")
 _add_case(positive_module_options    PASS "")
 _add_case(protobuf                   PASS "")
+_add_case(json                       PASS "")
+
+# json: the executable built by the case must run and produce real JSON.
+add_test(NAME json_run
+  COMMAND ${CMAKE_BINARY_DIR}/testcases/json/tests_fixtures_json_app)
+set_tests_properties(json_run PROPERTIES
+  DEPENDS json
+  PASS_REGULAR_EXPRESSION [["hello":"world"]])
 _add_case(neg_transitive_i1          BUILD_FAIL "No such file")
 _add_case(neg_transitive_t1          BUILD_FAIL "No such file")
 _add_case(neg_sibling_t2             BUILD_FAIL "No such file")

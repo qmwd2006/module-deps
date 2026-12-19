@@ -71,6 +71,21 @@ code/proto/api/proto/greeting.proto   # -> 生成 greeting.pb.cc / greeting.pb.h
 
 依赖：系统需有 `protoc` 与 libprotobuf 开发头（如 `protobuf-dev`）。`protobuf` 用例验证 proto-only、含 inc/src 的 proto 模块，以及最终可执行程序链接运行（输出 `9`）。
 
+### 单头文件库（如 nlohmann/json）
+
+单头文件库直接作为 **header-only 模块**：把唯一的头放进 `inc/`，模块无需 `src/`、无依赖即可用。仓库已 vendoring `nlohmann/json`（3.11.3, MIT）：
+
+```
+code/third_party/json/inc/nlohmann/json.hpp
+```
+
+```cmake
+module_deps(code/third_party/json)                       # header-only，无依赖
+module_deps(code/tools/mytool code/third_party/json)     # 源码里 #include <nlohmann/json.hpp>
+```
+
+依赖它的模块在编译期获得该 `inc` 根；头文件依赖依旧不传递（消费者需自己声明依赖）。`json` 用例编译使用 `nlohmann::json` 的库与可执行文件，`json_run` 运行输出 `{"hello":"world","n":42}`。
+
 ### 静态检查（可选，推荐）
 
 编译器只能挡住「头文件不在 include 路径」的情况；相对路径 `#include "../../other/inc/x.hpp"` 能绕过 include 路径隔离。`module_deps_check()` 在配置期扫描每个模块 `inc/`、`src/` 里的 `#include`，把它解析到具体文件，如果落到「自身或已声明依赖」之外的模块就报错：
@@ -204,6 +219,8 @@ ctest --test-dir build --output-on-failure
 | `positive_external_link` | 编译通过 | `module_deps_link` 挂外部 target |
 | `positive_module_options` | 编译通过 | `module_deps_options` 的宏 + 生成头目录生效 |
 | `protobuf` | 编译通过 | `proto/` 代码生成、公共头暴露、可执行程序链接运行（9） |
+| `json` | 编译通过 | 依赖 header-only 的 nlohmann/json 单头模块 |
+| `json_run` | 运行 | 输出 `{"hello":"world","n":42}` |
 | `neg_transitive_i1` | 编译失败 | 只依赖 t2，却 include 间接依赖 i1 → `No such file`（两跳） |
 | `neg_transitive_t1` | 编译失败 | 只依赖 t2，却 include t2 的私有依赖 t1 → `No such file`（一跳） |
 | `neg_sibling_t2` | 编译失败 | 只依赖 t1，却 include 兄弟模块 t2 → `No such file` |
