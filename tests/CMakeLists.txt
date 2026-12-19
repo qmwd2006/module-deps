@@ -42,3 +42,18 @@ add_test(NAME install_export
     -DCONSUMER_SRC=${CMAKE_CURRENT_SOURCE_DIR}/install/consumer
     -DCONSUMER_BIN=${CMAKE_BINARY_DIR}/install-consumer-build
     -P ${CMAKE_CURRENT_SOURCE_DIR}/install_test.cmake)
+
+add_test(NAME graph_export
+  COMMAND ${CMAKE_COMMAND}
+    -DGRAPH=${CMAKE_BINARY_DIR}/module-deps-graph.json
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/check_graph.cmake)
+
+add_test(NAME external_dep_install
+  COMMAND ${CMAKE_COMMAND}
+    -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/external_install
+    -DBUILD_DIR=${CMAKE_BINARY_DIR}/external-project-build
+    -DPREFIX=${CMAKE_BINARY_DIR}/external-prefix
+    -DCONSUMER_SRC=${CMAKE_CURRENT_SOURCE_DIR}/external_install/consumer
+    -DCONSUMER_BIN=${CMAKE_BINARY_DIR}/external-consumer-build
+    -DROOT=${CMAKE_SOURCE_DIR}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/external_install_test.cmake)

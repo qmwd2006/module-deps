@@ -480,6 +480,16 @@ function(module_deps_install)
   set(_namespace "${_pkg}::")
   set(_cmakedir "${CMAKE_INSTALL_LIBDIR}/cmake/${_pkg}")
 
+  # Optional: FIND_DEPENDENCIES <pkg>... -> recorded as find_dependency() calls
+  # in the generated Config.cmake (for external targets linked via
+  # module_deps_link, e.g. Threads::Threads or fmt::fmt).
+  set(_find_deps "")
+  list(FIND ARGN "FIND_DEPENDENCIES" _kw)
+  if(NOT _kw EQUAL -1)
+    math(EXPR _start "${_kw}+1")
+    list(SUBLIST ARGN ${_start} -1 _find_deps)
+  endif()
+
   foreach(_module IN LISTS _modules)
     _module_deps_target_name(_tgt "${_module}")
     if(NOT TARGET "${_tgt}")
@@ -521,8 +531,16 @@ function(module_deps_install)
   endif()
 
   set(_config_in "${CMAKE_CURRENT_BINARY_DIR}/${_pkg}Config.cmake.in")
-  file(WRITE "${_config_in}"
-    "@PACKAGE_INIT@\n\ninclude(\"\${CMAKE_CURRENT_LIST_DIR}/${_export}.cmake\")\n")
+  set(_config_body "@PACKAGE_INIT@\n\n")
+  if(_find_deps)
+    string(APPEND _config_body "include(CMakeFindDependencyMacro)\n")
+    foreach(_p IN LISTS _find_deps)
+      string(APPEND _config_body "find_dependency(${_p})\n")
+    endforeach()
+    string(APPEND _config_body "\n")
+  endif()
+  string(APPEND _config_body "include(\"\${CMAKE_CURRENT_LIST_DIR}/${_export}.cmake\")\n")
+  file(WRITE "${_config_in}" "${_config_body}")
   configure_package_config_file("${_config_in}"
     "${CMAKE_CURRENT_BINARY_DIR}/${_pkg}Config.cmake"
     INSTALL_DESTINATION "${_cmakedir}")
@@ -534,4 +552,45 @@ function(module_deps_install)
     "${CMAKE_CURRENT_BINARY_DIR}/${_pkg}Config.cmake"
     "${CMAKE_CURRENT_BINARY_DIR}/${_pkg}ConfigVersion.cmake"
     DESTINATION "${_cmakedir}")
+endfunction()
+
+# -----------------------------------------------------------------------------
+# module_deps_export_graph(<file>)
+#   Write the declared module graph as JSON: { "modules": [ { "module",
+#   "target", "dependencies": [...] }, ... ] }. Useful for CI / visualization.
+# -----------------------------------------------------------------------------
+function(module_deps_export_graph outfile)
+  get_property(_modules GLOBAL PROPERTY MODULE_DEPS_MODULES)
+
+  set(_json "{\n  \"modules\": [")
+  set(_first_mod TRUE)
+  foreach(_m IN LISTS _modules)
+    if(_first_mod)
+      set(_first_mod FALSE)
+    else()
+      string(APPEND _json ",")
+    endif()
+    _module_deps_target_name(_t "${_m}")
+    get_property(_deps GLOBAL PROPERTY "MODULE_DEPS_DEPS_${_t}")
+
+    string(APPEND _json "\n    {\"module\": \"${_m}\", \"target\": \"${_t}\", \"dependencies\": [")
+    set(_first_dep TRUE)
+    foreach(_d IN LISTS _deps)
+      if(_first_dep)
+        set(_first_dep FALSE)
+      else()
+        string(APPEND _json ", ")
+      endif()
+      string(APPEND _json "\"${_d}\"")
+    endforeach()
+    string(APPEND _json "]}")
+  endforeach()
+  if(NOT _first_mod)
+    string(APPEND _json "\n  ")
+  endif()
+  string(APPEND _json "]\n}\n")
+
+  file(WRITE "${outfile}" "${_json}")
+  get_filename_component(_abs "${outfile}" ABSOLUTE)
+  message(STATUS "module_deps: dependency graph written to ${_abs}")
 endfunction()

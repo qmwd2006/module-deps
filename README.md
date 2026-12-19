@@ -86,6 +86,22 @@ target_link_libraries(app PRIVATE module_deps_example::code_tools_t2)
 
 导入 target 只暴露自身 `include/<target>`，其依赖以 `$<LINK_ONLY:...>` 传递（只参与链接、不传播头文件路径）——**非传递隔离在安装后依然成立**。`install_export` 用例验证：正向消费者输出 `11`；只链接 t2 却 include i1 的消费者编译失败（`No such file`）。
 
+若模块通过 `module_deps_link` 链接了导入 target（如 `Threads::Threads`），导出后下游同样需要该包；用 `FIND_DEPENDENCIES` 让生成的 `Config.cmake` 自动 `find_dependency`：
+
+```cmake
+find_package(Threads REQUIRED)
+module_deps_link(code/tools/t1 Threads::Threads)
+module_deps_install(FIND_DEPENDENCIES Threads)   # Config.cmake 里自动 find_dependency(Threads)
+```
+
+### 依赖图导出
+
+```cmake
+module_deps_export_graph("${CMAKE_BINARY_DIR}/module-deps-graph.json")
+```
+
+输出 `{ "modules": [ { "module", "target", "dependencies": [...] } ] }`，可用于 CI 检查或可视化；`graph_export` 用例校验其结构。
+
 ## 可见性规则（由编译器强制）
 
 一个模块编译时只拥有两类 include 根：
@@ -144,6 +160,8 @@ ctest --test-dir build --output-on-failure
 | `neg_public_header_leak` | 配置失败 | 公共头 include 依赖头，被严格检查拒绝 |
 | `neg_name_collision` | 配置失败 | 两个模块归一后 target 名冲突被拒绝 |
 | `install_export` | 通过 | 安装后 `find_package` 消费成功，且非传递隔离仍成立 |
+| `graph_export` | 通过 | 依赖图 JSON 结构正确（4 模块、t2→t1） |
+| `external_dep_install` | 通过 | 导出包 `find_dependency(Threads)` 自动生效 |
 
 ## 目录结构
 

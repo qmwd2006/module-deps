@@ -1,0 +1,37 @@
+# Validate the JSON dependency graph emitted by module_deps_export_graph().
+if(NOT DEFINED GRAPH)
+  message(FATAL_ERROR "check_graph.cmake: GRAPH required")
+endif()
+if(NOT EXISTS "${GRAPH}")
+  message(FATAL_ERROR "graph file not found: ${GRAPH}")
+endif()
+
+file(READ "${GRAPH}" _json)
+
+string(JSON _n LENGTH "${_json}" modules)
+if(NOT _n EQUAL 4)
+  message(FATAL_ERROR "expected 4 modules in graph, got ${_n}\n${_json}")
+endif()
+
+set(_found_t2 FALSE)
+math(EXPR _last "${_n}-1")
+foreach(_i RANGE ${_last})
+  string(JSON _mod GET "${_json}" modules ${_i} module)
+  if(_mod STREQUAL "code/tools/t2")
+    set(_found_t2 TRUE)
+    string(JSON _depc LENGTH "${_json}" modules ${_i} dependencies)
+    string(JSON _dep0 GET "${_json}" modules ${_i} dependencies 0)
+    if(NOT _depc EQUAL 1)
+      message(FATAL_ERROR "t2 should have exactly 1 dependency, got ${_depc}")
+    endif()
+    if(NOT _dep0 STREQUAL "code/tools/t1")
+      message(FATAL_ERROR "t2 dependency should be code/tools/t1, got ${_dep0}")
+    endif()
+  endif()
+endforeach()
+
+if(NOT _found_t2)
+  message(FATAL_ERROR "module code/tools/t2 not found in graph")
+endif()
+
+message(STATUS "OK: graph json well-formed; 4 modules; t2 -> t1")

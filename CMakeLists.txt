@@ -23,6 +23,9 @@ module_deps_check()
 # Install + export as package <PROJECT_NAME> (find_package/module_deps_example).
 module_deps_install()
 
+# Emit the declared graph as JSON (for CI / visualization).
+module_deps_export_graph("${CMAKE_BINARY_DIR}/module-deps-graph.json")
+
 # -----------------------------------------------------------------------------
 # Tests
 # -----------------------------------------------------------------------------
