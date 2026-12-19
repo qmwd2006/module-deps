@@ -111,7 +111,16 @@ function(_module_deps_finalize)
 endfunction()
 
 function(module_deps module)
+  # Normalize paths (trailing slashes, "//", "./" ...) so that the same module
+  # spelled slightly differently maps to one target name.
+  cmake_path(NORMAL_PATH module)
   set(_deps ${ARGN})
+  set(_normalized_deps "")
+  foreach(_dep ${_deps})
+    cmake_path(NORMAL_PATH _dep)
+    list(APPEND _normalized_deps "${_dep}")
+  endforeach()
+  set(_deps ${_normalized_deps})
 
   _module_deps_module_dir(_dir "${module}")
   if(NOT IS_DIRECTORY "${_dir}")
