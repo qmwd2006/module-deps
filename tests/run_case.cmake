@@ -1,0 +1,34 @@
+# Driver for a single test case.
+# Inputs: -DSRC -DBIN -DROOT -DEXPECT_FAIL
+if(NOT DEFINED SRC OR NOT DEFINED BIN OR NOT DEFINED ROOT)
+  message(FATAL_ERROR "run_case.cmake: SRC, BIN and ROOT are required")
+endif()
+
+file(REMOVE_RECURSE "${BIN}")
+
+execute_process(
+  COMMAND ${CMAKE_COMMAND} -S "${SRC}" -B "${BIN}" "-DMODULE_DEPS_REPO_ROOT=${ROOT}"
+  RESULT_VARIABLE cfg_result
+  OUTPUT_VARIABLE cfg_stdout
+  ERROR_VARIABLE  cfg_stderr)
+if(NOT cfg_result EQUAL 0)
+  message(FATAL_ERROR "configure failed for ${SRC}\n${cfg_stdout}\n${cfg_stderr}")
+endif()
+
+execute_process(
+  COMMAND ${CMAKE_COMMAND} --build "${BIN}"
+  RESULT_VARIABLE build_result
+  OUTPUT_VARIABLE build_stdout
+  ERROR_VARIABLE  build_stderr)
+
+if(EXPECT_FAIL)
+  if(build_result EQUAL 0)
+    message(FATAL_ERROR "expected build to FAIL but it succeeded: ${SRC}")
+  endif()
+  message(STATUS "OK: build failed as expected: ${SRC}")
+else()
+  if(NOT build_result EQUAL 0)
+    message(FATAL_ERROR "build failed: ${SRC}\n${build_stdout}\n${build_stderr}")
+  endif()
+  message(STATUS "OK: build succeeded: ${SRC}")
+endif()

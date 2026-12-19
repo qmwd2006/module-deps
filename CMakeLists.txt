@@ -1,0 +1,28 @@
+cmake_minimum_required(VERSION 3.20)
+project(module_deps_example VERSION 1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+include(module_deps)
+
+# -----------------------------------------------------------------------------
+# Module dependency graph. Each line defines one module and the exact set of
+# modules it may include. Dependency must be named first, dependent after.
+# -----------------------------------------------------------------------------
+module_deps(code/infra/i1)
+module_deps(code/tools/t1 code/infra/i1)
+module_deps(code/tools/t2 code/tools/t1)
+module_deps(code/bin/b1   code/tools/t1 code/tools/t2)
+
+# -----------------------------------------------------------------------------
+# Tests
+# -----------------------------------------------------------------------------
+enable_testing()
+
+add_test(NAME run_b1 COMMAND code__bin__b1)
+set_tests_properties(run_b1 PROPERTIES PASS_REGULAR_EXPRESSION "10 11")
+
+add_subdirectory(tests)
