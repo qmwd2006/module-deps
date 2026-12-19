@@ -151,9 +151,16 @@ function(module_deps module)
   endif()
 
   _module_deps_target_name(_tgt "${module}")
+  get_property(_prev GLOBAL PROPERTY "MODULE_DEPS_NAME_${_tgt}")
+  if(_prev AND NOT _prev STREQUAL "${module}")
+    message(FATAL_ERROR
+      "module_deps: target-name collision: modules '${_prev}' and '${module}' "
+      "both map to target '${_tgt}'")
+  endif()
   if(TARGET "${_tgt}")
     message(FATAL_ERROR "module_deps: module '${module}' declared more than once")
   endif()
+  set_property(GLOBAL PROPERTY "MODULE_DEPS_NAME_${_tgt}" "${module}")
 
   # Collect sources and decide the target kind.
   set(_sources "")
@@ -315,8 +322,19 @@ endfunction()
 #   `#include "../../other/inc/other/x.hpp"` bypasses include-path isolation, but
 #   is caught here. Unknown/system headers are ignored. Opt-in: call it once after
 #   all module_deps() declarations.
+#
+#   Options:
+#     STRICT_PUBLIC_HEADERS  Also reject a module's public headers (under inc/)
+#                            that include *any* other module's header, even a
+#                            declared dependency: public headers must be fully
+#                            self-contained so consumers never inherit a dep.
 # -----------------------------------------------------------------------------
 function(module_deps_check)
+  set(_strict_public FALSE)
+  if("STRICT_PUBLIC_HEADERS" IN_LIST ARGN)
+    set(_strict_public TRUE)
+  endif()
+
   get_property(_modules GLOBAL PROPERTY MODULE_DEPS_MODULES)
   if(NOT _modules)
     return()
@@ -345,7 +363,15 @@ function(module_deps_check)
     foreach(_sub inc src)
       if(IS_DIRECTORY "${_dir}/${_sub}")
         file(GLOB_RECURSE _found "${_dir}/${_sub}/*")
-        list(APPEND _files ${_found})
+        foreach(_f IN LISTS _found)
+          if(IS_DIRECTORY "${_f}")
+            continue()
+          endif()
+          get_filename_component(_ext "${_f}" EXT)
+          if(_ext MATCHES "^\\.(h|hh|hpp|hxx|inl|ipp|tpp|c|cc|cpp|cxx)$")
+            list(APPEND _files "${_f}")
+          endif()
+        endforeach()
       endif()
     endforeach()
 
@@ -392,6 +418,16 @@ function(module_deps_check)
         if(_owner STREQUAL "" OR _owner STREQUAL _module)
           continue()
         endif()
+
+        # Public headers (under inc/) must be self-contained: in strict mode they
+        # may not include any other module (even a declared dependency).
+        string(FIND "${_file}" "${_dir}/inc/" _pubpos)
+        if(_strict_public AND _pubpos EQUAL 0)
+          list(APPEND _errors
+            "module '${_module}' public header '${_file}' includes '${_hdr}' -> module '${_owner}' (public headers must be self-contained)")
+          continue()
+        endif()
+
         list(FIND _deps "${_owner}" _di)
         if(_di EQUAL -1)
           list(APPEND _errors

@@ -2,29 +2,35 @@
 # and built in a throwaway directory. EXPECT is one of:
 #   PASS         -> configure and build must succeed
 #   BUILD_FAIL   -> configure must succeed, build must fail
-#   CONFIG_FAIL  -> configure must fail (invalid configuration rejected)
+#   CONFIG_FAIL  -> configure must fail
+# MATCH, when non-empty, is a substring the failure output must contain, so a
+# case cannot pass for the wrong reason.
 
-function(_add_case name expect)
+function(_add_case name expect match)
   add_test(NAME ${name}
     COMMAND ${CMAKE_COMMAND}
       -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/cases/${name}
       -DBIN=${CMAKE_BINARY_DIR}/testcases/${name}
       -DROOT=${CMAKE_SOURCE_DIR}
       -DEXPECT=${expect}
+      "-DMATCH=${match}"
       -P ${CMAKE_CURRENT_SOURCE_DIR}/run_case.cmake)
 endfunction()
 
-_add_case(positive_t2          PASS)
-_add_case(positive_i1          PASS)
-_add_case(positive_headeronly  PASS)
-_add_case(positive_trailing_slash PASS)
-_add_case(positive_check       PASS)
-_add_case(positive_external_link PASS)
-_add_case(neg_transitive_i1    BUILD_FAIL)
-_add_case(neg_transitive_t1    BUILD_FAIL)
-_add_case(neg_sibling_t2       BUILD_FAIL)
-_add_case(neg_header_only_dep  CONFIG_FAIL)
-_add_case(neg_self_dep         CONFIG_FAIL)
-_add_case(neg_cycle            CONFIG_FAIL)
-_add_case(neg_exe_dep          CONFIG_FAIL)
-_add_case(neg_relative_bypass_check CONFIG_FAIL)
+_add_case(positive_t2                PASS "")
+_add_case(positive_i1                PASS "")
+_add_case(positive_headeronly        PASS "")
+_add_case(positive_trailing_slash    PASS "")
+_add_case(positive_check             PASS "")
+_add_case(positive_check_strict      PASS "")
+_add_case(positive_external_link     PASS "")
+_add_case(neg_transitive_i1          BUILD_FAIL "No such file")
+_add_case(neg_transitive_t1          BUILD_FAIL "No such file")
+_add_case(neg_sibling_t2             BUILD_FAIL "No such file")
+_add_case(neg_header_only_dep        CONFIG_FAIL "cannot declare dependencies")
+_add_case(neg_self_dep               CONFIG_FAIL "depends on itself")
+_add_case(neg_cycle                  CONFIG_FAIL "dependency cycle detected")
+_add_case(neg_exe_dep                CONFIG_FAIL "is an executable")
+_add_case(neg_relative_bypass_check  CONFIG_FAIL "not a declared dependency")
+_add_case(neg_public_header_leak     CONFIG_FAIL "public headers must be self-contained")
+_add_case(neg_name_collision         CONFIG_FAIL "target-name collision")

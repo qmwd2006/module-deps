@@ -54,7 +54,11 @@ module_deps(code/bin/b1   code/tools/t1 code/tools/t2)
 module_deps_check()
 ```
 
-系统/未知头文件会被忽略；`positive_check` 用例即对合法依赖图执行该检查。
+系统/未知头文件会被忽略；`positive_check` 用例即对合法依赖图执行该检查。需要「公共头必须自包含」时传入 `STRICT_PUBLIC_HEADERS`：
+
+```cmake
+module_deps_check(STRICT_PUBLIC_HEADERS)   # inc/ 下的头文件不得 include 任何其他模块（含已声明依赖）
+```
 
 ## 可见性规则（由编译器强制）
 
@@ -76,7 +80,8 @@ module_deps_check()
 
 - 模块依赖自身（`A -> A`）；
 - 循环依赖（`A -> B -> A`）；
-- 把可执行模块当作依赖（可执行文件不可被链接）。
+- 把可执行模块当作依赖（可执行文件不可被链接）；
+- target 名碰撞（如 `a/b_c` 与 `a_b/c` 归一后同名）。
 
 ## 顺序无关
 
@@ -100,6 +105,7 @@ ctest --test-dir build --output-on-failure
 | `positive_headeronly` | 编译通过 | 无依赖的纯头文件模块仍可用 |
 | `positive_trailing_slash` | 编译通过 | 路径带尾斜杠仍映射到同一 target |
 | `positive_check` | 编译通过 | 合法依赖图通过 `module_deps_check()` |
+| `positive_check_strict` | 编译通过 | 公共头自包含，通过严格检查 |
 | `positive_external_link` | 编译通过 | `module_deps_link` 挂外部 target |
 | `neg_transitive_i1` | 编译失败 | 只依赖 t2，却 include 间接依赖 i1 → `No such file`（两跳） |
 | `neg_transitive_t1` | 编译失败 | 只依赖 t2，却 include t2 的私有依赖 t1 → `No such file`（一跳） |
@@ -109,6 +115,8 @@ ctest --test-dir build --output-on-failure
 | `neg_cycle` | 配置失败 | 循环依赖被拒绝 |
 | `neg_exe_dep` | 配置失败 | 依赖可执行模块被拒绝 |
 | `neg_relative_bypass_check` | 配置失败 | 相对路径绕过 include 路径被 `module_deps_check()` 捕获 |
+| `neg_public_header_leak` | 配置失败 | 公共头 include 依赖头，被严格检查拒绝 |
+| `neg_name_collision` | 配置失败 | 两个模块归一后 target 名冲突被拒绝 |
 
 ## 目录结构
 

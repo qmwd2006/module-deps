@@ -1,7 +1,10 @@
 # Driver for a single test case.
-# Inputs: -DSRC -DBIN -DROOT -DEXPECT {PASS|BUILD_FAIL|CONFIG_FAIL}
+# Inputs: -DSRC -DBIN -DROOT -DEXPECT {PASS|BUILD_FAIL|CONFIG_FAIL} [-DMATCH=<substr>]
 if(NOT DEFINED SRC OR NOT DEFINED BIN OR NOT DEFINED ROOT OR NOT DEFINED EXPECT)
   message(FATAL_ERROR "run_case.cmake: SRC, BIN, ROOT and EXPECT are required")
+endif()
+if(NOT DEFINED MATCH)
+  set(MATCH "")
 endif()
 
 file(REMOVE_RECURSE "${BIN}")
@@ -15,6 +18,12 @@ execute_process(
 if(EXPECT STREQUAL "CONFIG_FAIL")
   if(cfg_result EQUAL 0)
     message(FATAL_ERROR "expected configure to FAIL but it succeeded: ${SRC}")
+  endif()
+  if(NOT MATCH STREQUAL "")
+    string(FIND "${cfg_stdout}${cfg_stderr}" "${MATCH}" _m)
+    if(_m EQUAL -1)
+      message(FATAL_ERROR "configure failed but message did not contain '${MATCH}':\n${cfg_stdout}\n${cfg_stderr}")
+    endif()
   endif()
   message(STATUS "OK: configure failed as expected: ${SRC}")
   return()
@@ -33,6 +42,12 @@ execute_process(
 if(EXPECT STREQUAL "BUILD_FAIL")
   if(build_result EQUAL 0)
     message(FATAL_ERROR "expected build to FAIL but it succeeded: ${SRC}")
+  endif()
+  if(NOT MATCH STREQUAL "")
+    string(FIND "${build_stdout}${build_stderr}" "${MATCH}" _m)
+    if(_m EQUAL -1)
+      message(FATAL_ERROR "build failed but output did not contain '${MATCH}':\n${build_stdout}\n${build_stderr}")
+    endif()
   endif()
   message(STATUS "OK: build failed as expected: ${SRC}")
 elseif(EXPECT STREQUAL "PASS")
