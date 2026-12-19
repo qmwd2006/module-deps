@@ -46,6 +46,8 @@ add_test(NAME install_export
 add_test(NAME graph_export
   COMMAND ${CMAKE_COMMAND}
     -DGRAPH=${CMAKE_BINARY_DIR}/module-deps-graph.json
+    -DDOT=${CMAKE_BINARY_DIR}/module-deps-graph.dot
+    -DMERMAID=${CMAKE_BINARY_DIR}/module-deps-graph.mmd
     -P ${CMAKE_CURRENT_SOURCE_DIR}/check_graph.cmake)
 
 add_test(NAME external_dep_install

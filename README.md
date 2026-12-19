@@ -97,10 +97,12 @@ module_deps_install(FIND_DEPENDENCIES Threads)   # Config.cmake 里自动 find_d
 ### 依赖图导出
 
 ```cmake
-module_deps_export_graph("${CMAKE_BINARY_DIR}/module-deps-graph.json")
+module_deps_export_graph("${CMAKE_BINARY_DIR}/graph.json")            # 默认 JSON
+module_deps_export_graph("${CMAKE_BINARY_DIR}/graph.dot" DOT)        # Graphviz
+module_deps_export_graph("${CMAKE_BINARY_DIR}/graph.mmd" MERMAID)    # Mermaid
 ```
 
-输出 `{ "modules": [ { "module", "target", "dependencies": [...] } ] }`，可用于 CI 检查或可视化；`graph_export` 用例校验其结构。
+三种格式都基于同一依赖图：JSON 供 CI/工具，DOT/Mermaid 供文档可视化；`graph_export` 用例校验三者结构。
 
 ## 可见性规则（由编译器强制）
 
@@ -177,4 +179,4 @@ tests/                         # 可见性正/负用例
 
 ## 配置项
 
-- `MODULE_DEPS_SOURCE_ROOT`（cache，默认 `CMAKE_SOURCE_DIR`）：解析相对模块路径的根目录。
+- `MODULE_DEPS_SOURCE_ROOT`（普通变量，默认 `CMAKE_SOURCE_DIR`）：解析相对模块路径的根目录；在 `include(module_deps)` 之前赋值即可覆盖。不使用 cache，避免污染构建缓存。
