@@ -117,6 +117,20 @@ module_deps_export_graph("${CMAKE_BINARY_DIR}/graph.mmd" MERMAID)    # Mermaid
 
 三种格式都基于同一依赖图：JSON 供 CI/工具，DOT/Mermaid 供文档可视化；`graph_export` 用例校验三者结构。
 
+审计「声明依赖 vs 实际 include」：
+
+```cmake
+module_deps_export_includes("${CMAKE_BINARY_DIR}/module-includes.json")
+```
+
+每个模块输出 `declared`（声明依赖）、`actual`（实际 include 到的模块）、`undeclared`（include 了但没声明，违规）、`unused`（声明了但没用）。示例输出：
+
+```json
+{"module":"code/tools/t2","declared":["code/tools/t1"],"actual":["code/tools/t1"],"undeclared":[],"unused":[]}
+```
+
+`includes_export` 用例校验：i1 无 include、t1→i1、t2→t1、b1→{t1,t2}，且 `undeclared`/`unused` 均为空。
+
 ## 可见性规则（由编译器强制）
 
 一个模块编译时只拥有两类 include 根：
@@ -178,6 +192,7 @@ ctest --test-dir build --output-on-failure
 | `neg_options_headeronly` | 配置失败 | 纯头文件模块设置编译选项被拒绝 |
 | `install_export` | 通过 | 安装后 `find_package` 消费成功，且非传递隔离仍成立 |
 | `graph_export` | 通过 | 依赖图 JSON 结构正确（4 模块、t2→t1） |
+| `includes_export` | 通过 | 实际 include 边与声明依赖一致、无未声明/未使用 |
 | `external_dep_install` | 通过 | 导出包 `find_dependency(Threads)` 自动生效 |
 
 ## 目录结构

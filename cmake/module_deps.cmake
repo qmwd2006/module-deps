@@ -28,6 +28,7 @@
 #       module_deps_options(<module> [DEFINITIONS ...] [COMPILE_OPTIONS ...] [INCLUDE_DIRS ...])
 #       module_deps_install([FIND_DEPENDENCIES <pkg>...])
 #       module_deps_export_graph(<file> [JSON|DOT|MERMAID])
+#       module_deps_export_includes(<file>)      # declared vs actual include edges (JSON)
 #
 # Graph validation (configure-time errors): self-dependency, dependency cycles,
 # depending on an executable module, and (via module_deps_check) includes that
@@ -344,6 +345,109 @@ endfunction()
 #                            declared dependency: public headers must be fully
 #                            self-contained so consumers never inherit a dep.
 # -----------------------------------------------------------------------------
+# --- internal: scan one module's includes -------------------------------------
+# Returns:
+#   out_edges       list of "from_module|to_module|header|file" for every resolved
+#                   include that lands in another module
+#   out_violations  list of human-readable rule violations
+function(_module_deps_scan_includes module strict_public out_edges out_violations)
+  _module_deps_target_name(_tgt "${module}")
+  get_property(_dir GLOBAL PROPERTY "MODULE_DEPS_DIR_${_tgt}")
+  get_property(_deps GLOBAL PROPERTY "MODULE_DEPS_DEPS_${_tgt}")
+
+  set(_roots "")
+  get_property(_own_inc GLOBAL PROPERTY "MODULE_DEPS_INC_${_tgt}")
+  if(_own_inc)
+    list(APPEND _roots "${_own_inc}")
+  endif()
+  foreach(_dep IN LISTS _deps)
+    _module_deps_target_name(_dtgt "${_dep}")
+    get_property(_dinc GLOBAL PROPERTY "MODULE_DEPS_INC_${_dtgt}")
+    if(_dinc)
+      list(APPEND _roots "${_dinc}")
+    endif()
+  endforeach()
+
+  set(_files "")
+  foreach(_sub inc src)
+    if(IS_DIRECTORY "${_dir}/${_sub}")
+      file(GLOB_RECURSE _found "${_dir}/${_sub}/*")
+      foreach(_f IN LISTS _found)
+        if(IS_DIRECTORY "${_f}")
+          continue()
+        endif()
+        get_filename_component(_ext "${_f}" EXT)
+        if(_ext MATCHES "^\\.(h|hh|hpp|hxx|inl|ipp|tpp|c|cc|cpp|cxx)$")
+          list(APPEND _files "${_f}")
+        endif()
+      endforeach()
+    endif()
+  endforeach()
+
+  set(_edges "")
+  set(_viol "")
+  foreach(_file IN LISTS _files)
+    file(STRINGS "${_file}" _lines)
+    get_filename_component(_file_dir "${_file}" DIRECTORY)
+    foreach(_line IN LISTS _lines)
+      if(_line MATCHES "^[ \t]*#[ \t]*include[ \t]*\"([^\"]+)\"")
+        set(_hdr "${CMAKE_MATCH_1}")
+        set(_quoted TRUE)
+      elseif(_line MATCHES "^[ \t]*#[ \t]*include[ \t]*<([^>]+)>")
+        set(_hdr "${CMAKE_MATCH_1}")
+        set(_quoted FALSE)
+      else()
+        continue()
+      endif()
+
+      set(_resolved "")
+      if(_quoted)
+        cmake_path(ABSOLUTE_PATH _hdr BASE_DIRECTORY "${_file_dir}" NORMALIZE
+                   OUTPUT_VARIABLE _cand)
+        if(EXISTS "${_cand}")
+          set(_resolved "${_cand}")
+        endif()
+      endif()
+      if(NOT _resolved)
+        foreach(_root IN LISTS _roots)
+          cmake_path(ABSOLUTE_PATH _hdr BASE_DIRECTORY "${_root}" NORMALIZE
+                     OUTPUT_VARIABLE _cand)
+          if(EXISTS "${_cand}")
+            set(_resolved "${_cand}")
+            break()
+          endif()
+        endforeach()
+      endif()
+      if(NOT _resolved)
+        continue()  # system / unknown header: nothing to verify
+      endif()
+
+      _module_deps_find_owner(_owner "${_resolved}")
+      if(_owner STREQUAL "" OR _owner STREQUAL "${module}")
+        continue()
+      endif()
+
+      list(APPEND _edges "${module}|${_owner}|${_hdr}|${_file}")
+
+      string(FIND "${_file}" "${_dir}/inc/" _pubpos)
+      if(strict_public AND _pubpos EQUAL 0)
+        list(APPEND _viol
+          "module '${module}' public header '${_file}' includes '${_hdr}' -> module '${_owner}' (public headers must be self-contained)")
+        continue()
+      endif()
+
+      list(FIND _deps "${_owner}" _di)
+      if(_di EQUAL -1)
+        list(APPEND _viol
+          "module '${module}' file '${_file}' includes '${_hdr}' -> module '${_owner}' (not a declared dependency)")
+      endif()
+    endforeach()
+  endforeach()
+
+  set(${out_edges} "${_edges}" PARENT_SCOPE)
+  set(${out_violations} "${_viol}" PARENT_SCOPE)
+endfunction()
+
 function(module_deps_check)
   set(_strict_public FALSE)
   if("STRICT_PUBLIC_HEADERS" IN_LIST ARGN)
@@ -357,99 +461,8 @@ function(module_deps_check)
 
   set(_errors "")
   foreach(_module IN LISTS _modules)
-    _module_deps_target_name(_tgt "${_module}")
-    get_property(_dir GLOBAL PROPERTY "MODULE_DEPS_DIR_${_tgt}")
-    get_property(_deps GLOBAL PROPERTY "MODULE_DEPS_DEPS_${_tgt}")
-
-    set(_roots "")
-    get_property(_own_inc GLOBAL PROPERTY "MODULE_DEPS_INC_${_tgt}")
-    if(_own_inc)
-      list(APPEND _roots "${_own_inc}")
-    endif()
-    foreach(_dep IN LISTS _deps)
-      _module_deps_target_name(_dtgt "${_dep}")
-      get_property(_dinc GLOBAL PROPERTY "MODULE_DEPS_INC_${_dtgt}")
-      if(_dinc)
-        list(APPEND _roots "${_dinc}")
-      endif()
-    endforeach()
-
-    set(_files "")
-    foreach(_sub inc src)
-      if(IS_DIRECTORY "${_dir}/${_sub}")
-        file(GLOB_RECURSE _found "${_dir}/${_sub}/*")
-        foreach(_f IN LISTS _found)
-          if(IS_DIRECTORY "${_f}")
-            continue()
-          endif()
-          get_filename_component(_ext "${_f}" EXT)
-          if(_ext MATCHES "^\\.(h|hh|hpp|hxx|inl|ipp|tpp|c|cc|cpp|cxx)$")
-            list(APPEND _files "${_f}")
-          endif()
-        endforeach()
-      endif()
-    endforeach()
-
-    foreach(_file IN LISTS _files)
-      if(IS_DIRECTORY "${_file}")
-        continue()
-      endif()
-      file(STRINGS "${_file}" _lines)
-      get_filename_component(_file_dir "${_file}" DIRECTORY)
-      foreach(_line IN LISTS _lines)
-        if(_line MATCHES "^[ \t]*#[ \t]*include[ \t]*\"([^\"]+)\"")
-          set(_hdr "${CMAKE_MATCH_1}")
-          set(_quoted TRUE)
-        elseif(_line MATCHES "^[ \t]*#[ \t]*include[ \t]*<([^>]+)>")
-          set(_hdr "${CMAKE_MATCH_1}")
-          set(_quoted FALSE)
-        else()
-          continue()
-        endif()
-
-        set(_resolved "")
-        if(_quoted)
-          cmake_path(ABSOLUTE_PATH _hdr BASE_DIRECTORY "${_file_dir}" NORMALIZE
-                     OUTPUT_VARIABLE _cand)
-          if(EXISTS "${_cand}")
-            set(_resolved "${_cand}")
-          endif()
-        endif()
-        if(NOT _resolved)
-          foreach(_root IN LISTS _roots)
-            cmake_path(ABSOLUTE_PATH _hdr BASE_DIRECTORY "${_root}" NORMALIZE
-                       OUTPUT_VARIABLE _cand)
-            if(EXISTS "${_cand}")
-              set(_resolved "${_cand}")
-              break()
-            endif()
-          endforeach()
-        endif()
-        if(NOT _resolved)
-          continue()  # system / unknown header: nothing to verify
-        endif()
-
-        _module_deps_find_owner(_owner "${_resolved}")
-        if(_owner STREQUAL "" OR _owner STREQUAL _module)
-          continue()
-        endif()
-
-        # Public headers (under inc/) must be self-contained: in strict mode they
-        # may not include any other module (even a declared dependency).
-        string(FIND "${_file}" "${_dir}/inc/" _pubpos)
-        if(_strict_public AND _pubpos EQUAL 0)
-          list(APPEND _errors
-            "module '${_module}' public header '${_file}' includes '${_hdr}' -> module '${_owner}' (public headers must be self-contained)")
-          continue()
-        endif()
-
-        list(FIND _deps "${_owner}" _di)
-        if(_di EQUAL -1)
-          list(APPEND _errors
-            "module '${_module}' file '${_file}' includes '${_hdr}' -> module '${_owner}' (not a declared dependency)")
-        endif()
-      endforeach()
-    endforeach()
+    _module_deps_scan_includes("${_module}" "${_strict_public}" _edges _viol)
+    list(APPEND _errors ${_viol})
   endforeach()
 
   if(_errors)
@@ -720,4 +733,91 @@ function(module_deps_options module)
     endforeach()
     target_include_directories("${_tgt}" PRIVATE ${_abs_incs})
   endif()
+endfunction()
+
+# --- internal: render a JSON string array from ARGN ---------------------------
+function(_module_deps_json_array out)
+  set(_s "[")
+  set(_first TRUE)
+  foreach(_x IN LISTS ARGN)
+    if(_first)
+      set(_first FALSE)
+    else()
+      string(APPEND _s ", ")
+    endif()
+    string(APPEND _s "\"${_x}\"")
+  endforeach()
+  string(APPEND _s "]")
+  set(${out} "${_s}" PARENT_SCOPE)
+endfunction()
+
+# -----------------------------------------------------------------------------
+# module_deps_export_includes(<file>)
+#   Analyse the *actual* include graph (resolved #include edges, reusing the same
+#   resolution as module_deps_check) and write JSON per module:
+#       { "module": "...",
+#         "declared":   [...],   # module_deps() dependencies
+#         "actual":     [...],   # modules actually included
+#         "undeclared": [...],   # included but not declared (violations)
+#         "unused":     [...] }  # declared but never included
+#   Useful to audit that declared dependencies match real usage.
+# -----------------------------------------------------------------------------
+function(module_deps_export_includes outfile)
+  get_property(_modules GLOBAL PROPERTY MODULE_DEPS_MODULES)
+
+  set(_json "{\n  \"modules\": [")
+  set(_first_mod TRUE)
+  foreach(_m IN LISTS _modules)
+    _module_deps_scan_includes("${_m}" FALSE _edges _ignore_viol)
+    _module_deps_target_name(_t "${_m}")
+    get_property(_deps GLOBAL PROPERTY "MODULE_DEPS_DEPS_${_t}")
+
+    # unique, sorted owners actually included
+    set(_owners "")
+    foreach(_e IN LISTS _edges)
+      string(REPLACE "|" ";" _parts "${_e}")
+      list(GET _parts 1 _owner)
+      list(APPEND _owners "${_owner}")
+    endforeach()
+    if(_owners)
+      list(REMOVE_DUPLICATES _owners)
+      list(SORT _owners)
+    endif()
+
+    set(_undeclared "")
+    foreach(_o IN LISTS _owners)
+      list(FIND _deps "${_o}" _i)
+      if(_i EQUAL -1)
+        list(APPEND _undeclared "${_o}")
+      endif()
+    endforeach()
+
+    set(_unused "")
+    foreach(_d IN LISTS _deps)
+      list(FIND _owners "${_d}" _i)
+      if(_i EQUAL -1)
+        list(APPEND _unused "${_d}")
+      endif()
+    endforeach()
+
+    _module_deps_json_array(_j_declared ${_deps})
+    _module_deps_json_array(_j_actual ${_owners})
+    _module_deps_json_array(_j_undeclared ${_undeclared})
+    _module_deps_json_array(_j_unused ${_unused})
+
+    if(_first_mod)
+      set(_first_mod FALSE)
+    else()
+      string(APPEND _json ",")
+    endif()
+    string(APPEND _json "\n    {\"module\": \"${_m}\", \"declared\": ${_j_declared}, \"actual\": ${_j_actual}, \"undeclared\": ${_j_undeclared}, \"unused\": ${_j_unused}}")
+  endforeach()
+  if(NOT _first_mod)
+    string(APPEND _json "\n  ")
+  endif()
+  string(APPEND _json "]\n}\n")
+
+  file(WRITE "${outfile}" "${_json}")
+  get_filename_component(_abs "${outfile}" ABSOLUTE)
+  message(STATUS "module_deps: include-edge report written to ${_abs}")
 endfunction()

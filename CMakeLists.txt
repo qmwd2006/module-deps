@@ -28,6 +28,9 @@ module_deps_export_graph("${CMAKE_BINARY_DIR}/module-deps-graph.json")
 module_deps_export_graph("${CMAKE_BINARY_DIR}/module-deps-graph.dot" DOT)
 module_deps_export_graph("${CMAKE_BINARY_DIR}/module-deps-graph.mmd" MERMAID)
 
+# Actual include edges vs declared deps (audit report).
+module_deps_export_includes("${CMAKE_BINARY_DIR}/module-includes.json")
+
 # -----------------------------------------------------------------------------
 # Tests
 # -----------------------------------------------------------------------------
