@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.20)
+project(case_neg_relative_bypass_check CXX)
+if(NOT DEFINED MODULE_DEPS_REPO_ROOT)
+  message(FATAL_ERROR "MODULE_DEPS_REPO_ROOT is required")
+endif()
+set(CMAKE_CXX_STANDARD 17)
+set(MODULE_DEPS_SOURCE_ROOT "${MODULE_DEPS_REPO_ROOT}" CACHE PATH "" FORCE)
+include("${MODULE_DEPS_REPO_ROOT}/cmake/module_deps.cmake")
+
+module_deps(code/infra/i1)
+module_deps(code/tools/t1 code/infra/i1)
+module_deps(code/tools/t2 code/tools/t1)
+# rel_bypass reaches i1 via a relative path; i1 is not a declared dependency.
+module_deps(tests/fixtures/rel_bypass code/tools/t2)
+module_deps_check()

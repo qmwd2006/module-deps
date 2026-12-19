@@ -17,6 +17,9 @@ module_deps(code/tools/t1 code/infra/i1)
 module_deps(code/tools/t2 code/tools/t1)
 module_deps(code/bin/b1   code/tools/t1 code/tools/t2)
 
+# Configure-time static check: no include may reach a non-declared module.
+module_deps_check()
+
 # -----------------------------------------------------------------------------
 # Tests
 # -----------------------------------------------------------------------------

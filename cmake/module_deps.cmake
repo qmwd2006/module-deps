@@ -23,6 +23,13 @@
 #       module_deps(code/tools/t2 code/tools/t1)
 #       module_deps(code/bin/b1  code/tools/t1 code/tools/t2)
 #
+#       module_deps_link(<module> <target> ...)  # attach external/imported targets (PRIVATE)
+#       module_deps_check()                      # optional configure-time static include check
+#
+# Graph validation (configure-time errors): self-dependency, dependency cycles,
+# depending on an executable module, and (via module_deps_check) includes that
+# reach a module not declared as a dependency.
+#
 # Include visibility rules (enforced by the compiler, not by convention):
 #   * A module compiles with exactly two kinds of include roots:
 #         - its own  <module>/inc
@@ -78,6 +85,9 @@ function(_module_deps_finalize)
     return()
   endif()
 
+  # Reject self-dependencies and cycles with a clear message.
+  _module_deps_check_graph()
+
   foreach(_module IN LISTS _modules)
     _module_deps_target_name(_tgt "${_module}")
     if(NOT TARGET "${_tgt}")
@@ -101,6 +111,12 @@ function(_module_deps_finalize)
         message(FATAL_ERROR
           "module_deps: module '${_module}' depends on '${_dep}', "
           "which was never declared with module_deps()")
+      endif()
+      get_target_property(_dtype "${_dtgt}" TYPE)
+      if(_dtype STREQUAL "EXECUTABLE")
+        message(FATAL_ERROR
+          "module_deps: module '${_module}' depends on '${_dep}', which is an "
+          "executable; only library modules can be depended on")
       endif()
       # PRIVATE: the dependency's include roots are used to build *this*
       # target, but are NOT re-exported to targets linking this one.
@@ -181,13 +197,212 @@ function(module_deps module)
       "shared headers into a compiled module.")
   endif()
 
-  # Record for deferred linking.
+  # Record for deferred linking / checks.
   set_property(GLOBAL APPEND PROPERTY MODULE_DEPS_MODULES "${module}")
   set_property(GLOBAL PROPERTY "MODULE_DEPS_DEPS_${_tgt}" "${_deps}")
+  set_property(GLOBAL PROPERTY "MODULE_DEPS_DIR_${_tgt}" "${_dir}")
+  if(IS_DIRECTORY "${_inc}")
+    set_property(GLOBAL PROPERTY "MODULE_DEPS_INC_${_tgt}" "${_inc}")
+  endif()
 
   get_property(_scheduled GLOBAL PROPERTY MODULE_DEPS_FINALIZE_SCHEDULED)
   if(NOT _scheduled)
     set_property(GLOBAL PROPERTY MODULE_DEPS_FINALIZE_SCHEDULED TRUE)
     cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _module_deps_finalize)
+  endif()
+endfunction()
+
+# -----------------------------------------------------------------------------
+# module_deps_link(<module> <target> [<target> ...])
+#   Attach external/imported targets (Threads::Threads, fmt::fmt, ...) to a
+#   module. They are linked PRIVATE (not re-exported) just like module deps.
+#   The module must already be declared with module_deps().
+# -----------------------------------------------------------------------------
+function(module_deps_link module)
+  cmake_path(NORMAL_PATH module)
+  _module_deps_target_name(_tgt "${module}")
+  if(NOT TARGET "${_tgt}")
+    message(FATAL_ERROR
+      "module_deps_link: module '${module}' is not declared; call module_deps() first")
+  endif()
+  get_target_property(_ttype "${_tgt}" TYPE)
+  foreach(_lib IN LISTS ARGN)
+    if(NOT TARGET "${_lib}")
+      message(FATAL_ERROR "module_deps_link: '${_lib}' is not a known target")
+    endif()
+    if(_ttype STREQUAL "INTERFACE_LIBRARY")
+      target_link_libraries("${_tgt}" INTERFACE "${_lib}")
+    else()
+      target_link_libraries("${_tgt}" PRIVATE "${_lib}")
+    endif()
+  endforeach()
+endfunction()
+
+# --- internal: find the owning module of an absolute file path -----------------
+function(_module_deps_find_owner out path)
+  get_property(_modules GLOBAL PROPERTY MODULE_DEPS_MODULES)
+  set(_best "")
+  set(_bestlen -1)
+  foreach(_m IN LISTS _modules)
+    _module_deps_target_name(_t "${_m}")
+    get_property(_dir GLOBAL PROPERTY "MODULE_DEPS_DIR_${_t}")
+    if(NOT _dir)
+      continue()
+    endif()
+    string(LENGTH "${_dir}" _len)
+    if(_len GREATER _bestlen)
+      string(FIND "${path}" "${_dir}/" _pos)
+      if(_pos EQUAL 0)
+        set(_best "${_m}")
+        set(_bestlen "${_len}")
+      endif()
+    endif()
+  endforeach()
+  set(${out} "${_best}" PARENT_SCOPE)
+endfunction()
+
+# --- internal: self-dependency + cycle detection -------------------------------
+function(_module_deps_dfs node path out_cycle)
+  _module_deps_target_name(_t "${node}")
+  get_property(_deps GLOBAL PROPERTY "MODULE_DEPS_DEPS_${_t}")
+  foreach(_d IN LISTS _deps)
+    list(FIND path "${_d}" _idx)
+    if(NOT _idx EQUAL -1)
+      list(SUBLIST path ${_idx} -1 _suffix)
+      list(APPEND _suffix "${_d}")
+      string(REPLACE ";" " -> " _cyc "${_suffix}")
+      set(${out_cycle} "${_cyc}" PARENT_SCOPE)
+      return()
+    endif()
+    set(_newpath ${path})
+    list(APPEND _newpath "${_d}")
+    _module_deps_dfs("${_d}" "${_newpath}" _found)
+    if(NOT _found STREQUAL "")
+      set(${out_cycle} "${_found}" PARENT_SCOPE)
+      return()
+    endif()
+  endforeach()
+  set(${out_cycle} "" PARENT_SCOPE)
+endfunction()
+
+function(_module_deps_check_graph)
+  get_property(_modules GLOBAL PROPERTY MODULE_DEPS_MODULES)
+  foreach(_m IN LISTS _modules)
+    _module_deps_target_name(_t "${_m}")
+    get_property(_deps GLOBAL PROPERTY "MODULE_DEPS_DEPS_${_t}")
+    list(FIND _deps "${_m}" _self)
+    if(NOT _self EQUAL -1)
+      message(FATAL_ERROR "module_deps: module '${_m}' depends on itself")
+    endif()
+  endforeach()
+  foreach(_start IN LISTS _modules)
+    set(_path "${_start}")
+    _module_deps_dfs("${_start}" "${_path}" _cycle)
+    if(NOT _cycle STREQUAL "")
+      message(FATAL_ERROR "module_deps: dependency cycle detected: ${_cycle}")
+    endif()
+  endforeach()
+endfunction()
+
+# -----------------------------------------------------------------------------
+# module_deps_check()
+#   Configure-time static check of the visibility rules. It scans every file in
+#   each module's inc/ and src/ for `#include` directives, resolves them against
+#   the module's allowed include roots, and fails if an include lands in a module
+#   that is neither the module itself nor one of its declared dependencies.
+#
+#   This closes the gap the compiler cannot: a relative include such as
+#   `#include "../../other/inc/other/x.hpp"` bypasses include-path isolation, but
+#   is caught here. Unknown/system headers are ignored. Opt-in: call it once after
+#   all module_deps() declarations.
+# -----------------------------------------------------------------------------
+function(module_deps_check)
+  get_property(_modules GLOBAL PROPERTY MODULE_DEPS_MODULES)
+  if(NOT _modules)
+    return()
+  endif()
+
+  set(_errors "")
+  foreach(_module IN LISTS _modules)
+    _module_deps_target_name(_tgt "${_module}")
+    get_property(_dir GLOBAL PROPERTY "MODULE_DEPS_DIR_${_tgt}")
+    get_property(_deps GLOBAL PROPERTY "MODULE_DEPS_DEPS_${_tgt}")
+
+    set(_roots "")
+    get_property(_own_inc GLOBAL PROPERTY "MODULE_DEPS_INC_${_tgt}")
+    if(_own_inc)
+      list(APPEND _roots "${_own_inc}")
+    endif()
+    foreach(_dep IN LISTS _deps)
+      _module_deps_target_name(_dtgt "${_dep}")
+      get_property(_dinc GLOBAL PROPERTY "MODULE_DEPS_INC_${_dtgt}")
+      if(_dinc)
+        list(APPEND _roots "${_dinc}")
+      endif()
+    endforeach()
+
+    set(_files "")
+    foreach(_sub inc src)
+      if(IS_DIRECTORY "${_dir}/${_sub}")
+        file(GLOB_RECURSE _found "${_dir}/${_sub}/*")
+        list(APPEND _files ${_found})
+      endif()
+    endforeach()
+
+    foreach(_file IN LISTS _files)
+      if(IS_DIRECTORY "${_file}")
+        continue()
+      endif()
+      file(STRINGS "${_file}" _lines)
+      get_filename_component(_file_dir "${_file}" DIRECTORY)
+      foreach(_line IN LISTS _lines)
+        if(_line MATCHES "^[ \t]*#[ \t]*include[ \t]*\"([^\"]+)\"")
+          set(_hdr "${CMAKE_MATCH_1}")
+          set(_quoted TRUE)
+        elseif(_line MATCHES "^[ \t]*#[ \t]*include[ \t]*<([^>]+)>")
+          set(_hdr "${CMAKE_MATCH_1}")
+          set(_quoted FALSE)
+        else()
+          continue()
+        endif()
+
+        set(_resolved "")
+        if(_quoted)
+          cmake_path(ABSOLUTE_PATH _hdr BASE_DIRECTORY "${_file_dir}" NORMALIZE
+                     OUTPUT_VARIABLE _cand)
+          if(EXISTS "${_cand}")
+            set(_resolved "${_cand}")
+          endif()
+        endif()
+        if(NOT _resolved)
+          foreach(_root IN LISTS _roots)
+            cmake_path(ABSOLUTE_PATH _hdr BASE_DIRECTORY "${_root}" NORMALIZE
+                       OUTPUT_VARIABLE _cand)
+            if(EXISTS "${_cand}")
+              set(_resolved "${_cand}")
+              break()
+            endif()
+          endforeach()
+        endif()
+        if(NOT _resolved)
+          continue()  # system / unknown header: nothing to verify
+        endif()
+
+        _module_deps_find_owner(_owner "${_resolved}")
+        if(_owner STREQUAL "" OR _owner STREQUAL _module)
+          continue()
+        endif()
+        list(FIND _deps "${_owner}" _di)
+        if(_di EQUAL -1)
+          list(APPEND _errors
+            "module '${_module}' file '${_file}' includes '${_hdr}' -> module '${_owner}' (not a declared dependency)")
+        endif()
+      endforeach()
+    endforeach()
+  endforeach()
+
+  if(_errors)
+    string(REPLACE ";" "\n  - " _joined "${_errors}")
+    message(FATAL_ERROR "module_deps_check failed:\n  - ${_joined}")
   endif()
 endfunction()

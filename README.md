@@ -33,6 +33,29 @@ module_deps(code/bin/b1   code/tools/t1 code/tools/t2)
 - 第一个参数是要定义的模块；
 - 其余参数是它**显式依赖**（允许 `#include`、允许链接）的模块。
 
+### 外部/第三方依赖
+
+内部模块用 `module_deps`；外部 target（`Threads::Threads`、`fmt::fmt` 等）用 `module_deps_link` 私有挂到某个模块上：
+
+```cmake
+find_package(Threads REQUIRED)
+module_deps_link(code/tools/t1 Threads::Threads)   # PRIVATE，不向外传递
+```
+
+### 静态检查（可选，推荐）
+
+编译器只能挡住「头文件不在 include 路径」的情况；相对路径 `#include "../../other/inc/x.hpp"` 能绕过 include 路径隔离。`module_deps_check()` 在配置期扫描每个模块 `inc/`、`src/` 里的 `#include`，把它解析到具体文件，如果落到「自身或已声明依赖」之外的模块就报错：
+
+```cmake
+module_deps(code/infra/i1)
+module_deps(code/tools/t1 code/infra/i1)
+module_deps(code/tools/t2 code/tools/t1)
+module_deps(code/bin/b1   code/tools/t1 code/tools/t2)
+module_deps_check()
+```
+
+系统/未知头文件会被忽略；`positive_check` 用例即对合法依赖图执行该检查。
+
 ## 可见性规则（由编译器强制）
 
 一个模块编译时只拥有两类 include 根：
@@ -48,6 +71,12 @@ module_deps(code/bin/b1   code/tools/t1 code/tools/t2)
 实现原理：依赖通过 `target_link_libraries(<target> PRIVATE <dep>)` 链接。`PRIVATE` 使依赖的 include 目录只用于编译**当前** target，而不会继续传递给链接当前 target 的其他模块 —— 这正是「不传递」的关键。静态库私有的链接依赖会以 `$<LINK_ONLY:...>` 形式继续参与最终链接（保证符号可解析），但它的头文件路径不会泄漏。
 
 > **头文件依赖严格不传递。** 纯头文件模块没有自己的编译单元，它声明的依赖只可能通过其公共头文件间接到达使用方（即传递），因此 `module_deps()` 直接**拒绝**给纯头文件模块声明依赖（配置期报错）。若需要依赖关系，请给该模块加 `src/` 使其成为编译型库，或把共享头文件移入某个编译型模块。
+
+依赖图在链接解析阶段还会做以下配置期校验：
+
+- 模块依赖自身（`A -> A`）；
+- 循环依赖（`A -> B -> A`）；
+- 把可执行模块当作依赖（可执行文件不可被链接）。
 
 ## 顺序无关
 
@@ -69,10 +98,17 @@ ctest --test-dir build --output-on-failure
 | `positive_t2` | 编译通过 | 直接依赖 t2，可 include `t2/tool2.hpp` |
 | `positive_i1` | 编译通过 | 直接依赖 i1，可 include `i1/math.hpp` |
 | `positive_headeronly` | 编译通过 | 无依赖的纯头文件模块仍可用 |
+| `positive_trailing_slash` | 编译通过 | 路径带尾斜杠仍映射到同一 target |
+| `positive_check` | 编译通过 | 合法依赖图通过 `module_deps_check()` |
+| `positive_external_link` | 编译通过 | `module_deps_link` 挂外部 target |
 | `neg_transitive_i1` | 编译失败 | 只依赖 t2，却 include 间接依赖 i1 → `No such file`（两跳） |
 | `neg_transitive_t1` | 编译失败 | 只依赖 t2，却 include t2 的私有依赖 t1 → `No such file`（一跳） |
 | `neg_sibling_t2` | 编译失败 | 只依赖 t1，却 include 兄弟模块 t2 → `No such file` |
-| `neg_header_only_dep` | 配置失败 | 纯头文件模块声明依赖被 `module_deps()` 拒绝 |
+| `neg_header_only_dep` | 配置失败 | 纯头文件模块声明依赖被拒绝 |
+| `neg_self_dep` | 配置失败 | 模块依赖自身被拒绝 |
+| `neg_cycle` | 配置失败 | 循环依赖被拒绝 |
+| `neg_exe_dep` | 配置失败 | 依赖可执行模块被拒绝 |
+| `neg_relative_bypass_check` | 配置失败 | 相对路径绕过 include 路径被 `module_deps_check()` 捕获 |
 
 ## 目录结构
 
