@@ -51,12 +51,12 @@ set(MODULE_DEPS_SOURCE_ROOT "${CMAKE_SOURCE_DIR}" CACHE PATH
     "Root against which relative module paths passed to module_deps() are resolved")
 
 # Map a module path ("code/tools/t1") to a legal CMake target name
-# ("code__tools__t1").
+# ("code_tools_t1").
 function(_module_deps_target_name out module)
-  string(REPLACE "/" "__" _name "${module}")
-  string(REPLACE "\\\\" "__" _name "${_name}")
-  string(REPLACE ":" "__" _name "${_name}")
-  string(REPLACE " " "_"  _name "${_name}")
+  string(REPLACE "/" "_" _name "${module}")
+  string(REPLACE "\\\\" "_" _name "${_name}")
+  string(REPLACE ":" "_" _name "${_name}")
+  string(REPLACE " " "_" _name "${_name}")
   set(${out} "${_name}" PARENT_SCOPE)
 endfunction()
 

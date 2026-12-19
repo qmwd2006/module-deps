@@ -22,7 +22,7 @@ module_deps(code/bin/b1   code/tools/t1 code/tools/t2)
 # -----------------------------------------------------------------------------
 enable_testing()
 
-add_test(NAME run_b1 COMMAND code__bin__b1)
+add_test(NAME run_b1 COMMAND code_bin_b1)
 set_tests_properties(run_b1 PROPERTIES PASS_REGULAR_EXPRESSION "10 11")
 
 add_subdirectory(tests)

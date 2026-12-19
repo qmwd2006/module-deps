@@ -58,7 +58,7 @@ module_deps(code/bin/b1   code/tools/t1 code/tools/t2)
 ```bash
 cmake -S . -B build
 cmake --build build -j
-./build/code__bin__b1        # 输出: 10 11
+./build/code_bin_b1        # 输出: 10 11
 ctest --test-dir build --output-on-failure
 ```
 
