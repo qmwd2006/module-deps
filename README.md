@@ -47,7 +47,7 @@ module_deps(code/bin/b1   code/tools/t1 code/tools/t2)
 
 实现原理：依赖通过 `target_link_libraries(<target> PRIVATE <dep>)` 链接。`PRIVATE` 使依赖的 include 目录只用于编译**当前** target，而不会继续传递给链接当前 target 的其他模块 —— 这正是「不传递」的关键。静态库私有的链接依赖会以 `$<LINK_ONLY:...>` 形式继续参与最终链接（保证符号可解析），但它的头文件路径不会泄漏。
 
-> 纯头文件（`INTERFACE`）模块是例外：它的头文件会被使用方就地展开，依赖只能随头文件一起向外传递（`INTERFACE`）。所以尽量让带实现的模块承担依赖关系。
+> **头文件依赖严格不传递。** 纯头文件模块没有自己的编译单元，它声明的依赖只可能通过其公共头文件间接到达使用方（即传递），因此 `module_deps()` 直接**拒绝**给纯头文件模块声明依赖（配置期报错）。若需要依赖关系，请给该模块加 `src/` 使其成为编译型库，或把共享头文件移入某个编译型模块。
 
 ## 顺序无关
 
@@ -68,8 +68,11 @@ ctest --test-dir build --output-on-failure
 | --- | --- | --- |
 | `positive_t2` | 编译通过 | 直接依赖 t2，可 include `t2/tool2.hpp` |
 | `positive_i1` | 编译通过 | 直接依赖 i1，可 include `i1/math.hpp` |
-| `neg_transitive_i1` | 编译失败 | 只依赖 t2，却 include 间接依赖 i1 → `No such file` |
+| `positive_headeronly` | 编译通过 | 无依赖的纯头文件模块仍可用 |
+| `neg_transitive_i1` | 编译失败 | 只依赖 t2，却 include 间接依赖 i1 → `No such file`（两跳） |
+| `neg_transitive_t1` | 编译失败 | 只依赖 t2，却 include t2 的私有依赖 t1 → `No such file`（一跳） |
 | `neg_sibling_t2` | 编译失败 | 只依赖 t1，却 include 兄弟模块 t2 → `No such file` |
+| `neg_header_only_dep` | 配置失败 | 纯头文件模块声明依赖被 `module_deps()` 拒绝 |
 
 ## 目录结构
 

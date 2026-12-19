@@ -1,7 +1,7 @@
 # Driver for a single test case.
-# Inputs: -DSRC -DBIN -DROOT -DEXPECT_FAIL
-if(NOT DEFINED SRC OR NOT DEFINED BIN OR NOT DEFINED ROOT)
-  message(FATAL_ERROR "run_case.cmake: SRC, BIN and ROOT are required")
+# Inputs: -DSRC -DBIN -DROOT -DEXPECT {PASS|BUILD_FAIL|CONFIG_FAIL}
+if(NOT DEFINED SRC OR NOT DEFINED BIN OR NOT DEFINED ROOT OR NOT DEFINED EXPECT)
+  message(FATAL_ERROR "run_case.cmake: SRC, BIN, ROOT and EXPECT are required")
 endif()
 
 file(REMOVE_RECURSE "${BIN}")
@@ -11,6 +11,15 @@ execute_process(
   RESULT_VARIABLE cfg_result
   OUTPUT_VARIABLE cfg_stdout
   ERROR_VARIABLE  cfg_stderr)
+
+if(EXPECT STREQUAL "CONFIG_FAIL")
+  if(cfg_result EQUAL 0)
+    message(FATAL_ERROR "expected configure to FAIL but it succeeded: ${SRC}")
+  endif()
+  message(STATUS "OK: configure failed as expected: ${SRC}")
+  return()
+endif()
+
 if(NOT cfg_result EQUAL 0)
   message(FATAL_ERROR "configure failed for ${SRC}\n${cfg_stdout}\n${cfg_stderr}")
 endif()
@@ -21,14 +30,16 @@ execute_process(
   OUTPUT_VARIABLE build_stdout
   ERROR_VARIABLE  build_stderr)
 
-if(EXPECT_FAIL)
+if(EXPECT STREQUAL "BUILD_FAIL")
   if(build_result EQUAL 0)
     message(FATAL_ERROR "expected build to FAIL but it succeeded: ${SRC}")
   endif()
   message(STATUS "OK: build failed as expected: ${SRC}")
-else()
+elseif(EXPECT STREQUAL "PASS")
   if(NOT build_result EQUAL 0)
     message(FATAL_ERROR "build failed: ${SRC}\n${build_stdout}\n${build_stderr}")
   endif()
   message(STATUS "OK: build succeeded: ${SRC}")
+else()
+  message(FATAL_ERROR "run_case.cmake: unknown EXPECT='${EXPECT}'")
 endif()

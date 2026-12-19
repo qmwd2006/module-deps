@@ -90,6 +90,11 @@ function(_module_deps_finalize)
     endif()
 
     get_target_property(_ttype "${_tgt}" TYPE)
+    if(_ttype STREQUAL "INTERFACE_LIBRARY")
+      message(FATAL_ERROR
+        "module_deps: internal error: header-only module '${_module}' "
+        "has dependencies (rejected at declaration)")
+    endif()
     foreach(_dep IN LISTS _deps)
       _module_deps_target_name(_dtgt "${_dep}")
       if(NOT TARGET "${_dtgt}")
@@ -97,17 +102,10 @@ function(_module_deps_finalize)
           "module_deps: module '${_module}' depends on '${_dep}', "
           "which was never declared with module_deps()")
       endif()
-      if(_ttype STREQUAL "INTERFACE_LIBRARY")
-        # Header-only module: its dependencies necessarily travel with its own
-        # headers, so they must be INTERFACE. (Compiled modules below keep the
-        # dependency PRIVATE, which is what makes includes non-transitive.)
-        target_link_libraries("${_tgt}" INTERFACE "${_dtgt}")
-      else()
-        # PRIVATE: the dependency's include roots are used to build *this*
-        # target, but are NOT re-exported to targets linking this one.
-        # -> include visibility does not chain.
-        target_link_libraries("${_tgt}" PRIVATE "${_dtgt}")
-      endif()
+      # PRIVATE: the dependency's include roots are used to build *this*
+      # target, but are NOT re-exported to targets linking this one.
+      # -> header include visibility does not chain.
+      target_link_libraries("${_tgt}" PRIVATE "${_dtgt}")
     endforeach()
   endforeach()
 endfunction()
@@ -161,6 +159,17 @@ function(module_deps module)
   else()
     add_library("${_tgt}" INTERFACE)
     target_include_directories("${_tgt}" INTERFACE "$<BUILD_INTERFACE:${_inc}>")
+  endif()
+
+  # Enforce: header dependencies are NOT transitive. A header-only module has no
+  # translation unit of its own; a dependency it declared could only ever reach
+  # consumers through its public headers, i.e. transitively. Reject that.
+  if(NOT _is_exe AND NOT IS_DIRECTORY "${_src}" AND _deps)
+    message(FATAL_ERROR
+      "module_deps: header-only module '${module}' cannot declare dependencies "
+      "('${_deps}'). Header include dependencies are not transitive. Give the "
+      "module a src/ directory (so it becomes a compiled library), or move the "
+      "shared headers into a compiled module.")
   endif()
 
   # Record for deferred linking.
