@@ -331,6 +331,7 @@ ctest --test-dir build --output-on-failure
 ./build.sh --no-ccache                  # 关闭 ccache（即使已安装）
 ./build.sh --ft                         # 只跑 ft/ 功能测试（ctest -L ft）
 ./build.sh --example simple1            # 指定独立示例（默认 simple1）
+./build.sh --example real-leveldb       # 真实 LevelDB 多模块示例
 ./build.sh --coverage                   # coverage 变体 + gcovr 报告
 ./build.sh --arch aarch64 --variant release   # 构建 build/simple1/aarch64/release
 ./build.sh --arch x86_64 --variant debug      # 构建 build/simple1/x86_64/debug
@@ -412,6 +413,7 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `bench_case` | 通过 | `module_deps_bench` 生成 Google Benchmark 可执行 |
 | `unity_build` | 通过 | `module_deps_options(UNITY ON)` 实际启用 Unity 编译 |
 | `new_module_script` | 通过 | 脚本创建模块并在 `module_deps_check()` 前插入声明 |
+| `leveldb_app` / `ft_leveldb_smoke` | 运行 | real-leveldb：打开临时 DB 并 Put/Get |
 | `eclipse_project` | 通过 | 从 `compile_commands.json` 生成 `.project/.cproject`，树形链接与 include/define 校验通过 |
 
 ## 覆盖率
@@ -484,22 +486,27 @@ cmake/eclipse/{project,cproject}.in  # Eclipse 模板（可复用）
 scripts/                       # new_module / gen_eclipse / verify_eclipse / coverage
 tests/                         # module_deps 框架回归用例（可复用）
 examples/
-└── simple1/
-    ├── CMakeLists.txt         # 示例依赖图（10 个模块）
-    ├── code/
-    │   ├── infra/i1/{inc,src} # 基础数学
-    │   ├── infra/i2/{inc,src} # 字符串
-    │   ├── infra/log/{inc,src}# depends i2
-    │   ├── tools/t1/{inc,src} # depends i1
-    │   ├── tools/t2/{inc,src} # depends t1
-    │   ├── libs/l1/{inc,src}  # depends i1
-    │   ├── libs/l2/{inc,src}  # depends i1,l1
-    │   ├── tools/t3/{inc,src} # depends l1,l2,log
-    │   ├── bin/b1/src/main.cpp
-    │   ├── bin/b2/src/main.cpp
-    │   └── third_party/json/inc
-    └── ft/                    # 功能测试（module_deps_ft + GTest）
-# examples/simple2/            # 后续示例
+├── simple1/
+│   ├── CMakeLists.txt         # 示例依赖图（10 个模块）
+│   ├── code/
+│   │   ├── infra/i1/{inc,src} # 基础数学
+│   │   ├── infra/i2/{inc,src} # 字符串
+│   │   ├── infra/log/{inc,src}# depends i2
+│   │   ├── tools/t1/{inc,src} # depends i1
+│   │   ├── tools/t2/{inc,src} # depends t1
+│   │   ├── libs/l1/{inc,src}  # depends i1
+│   │   ├── libs/l2/{inc,src}  # depends i1,l1
+│   │   ├── tools/t3/{inc,src} # depends l1,l2,log
+│   │   ├── bin/b1/src/main.cpp
+│   │   ├── bin/b2/src/main.cpp
+│   │   └── third_party/json/inc
+│   └── ft/                    # 功能测试（module_deps_ft + GTest）
+├── simple2/                   # 后续示例
+└── real-leveldb/              # 真实 LevelDB 多模块示例（P1）
+    ├── CMakeLists.txt
+    ├── code/app/
+    ├── ft/leveldb_smoke/
+    └── third_party/leveldb/{api,port,util,table,db,capi,memenv,tools}
 ```
 
 ## 配置项

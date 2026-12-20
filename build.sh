@@ -214,4 +214,10 @@ if [[ -n "${INSTALL_DIR}" ]]; then
   cmake --install "${BUILD_DIR}" --prefix "${INSTALL_DIR}"
 fi
 
-echo "==> Done. Run: ${BUILD_DIR}/code_bin_b1"
+if [[ -x "${BUILD_DIR}/code_bin_b1" ]]; then
+  echo "==> Done. Run: ${BUILD_DIR}/code_bin_b1"
+elif [[ -x "${BUILD_DIR}/code_app" ]]; then
+  echo "==> Done. Run: ${BUILD_DIR}/code_app"
+else
+  echo "==> Done."
+fi

@@ -77,6 +77,19 @@ jobs:
           cmake --build --preset aarch64-cross -j
           file build/aarch64/release/code_bin_b1 | grep -q "ARM aarch64"
 
+  real-leveldb:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ ccache libgtest-dev
+
+      - name: Build/test LevelDB example
+        run: ./build.sh --clean --example real-leveldb
+
   # P4: compile the same code for x86_64 and aarch64 (build-only cross job).
   arch-build:
     runs-on: ubuntu-latest
