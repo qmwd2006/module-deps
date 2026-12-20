@@ -136,3 +136,10 @@ add_test(NAME monorepo
 add_test(NAME unit_helpers
   COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/unit_helpers.cmake)
+
+add_test(NAME scan_cache
+  COMMAND ${CMAKE_COMMAND}
+    -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/cases/positive_check
+    -DBIN=${CMAKE_BINARY_DIR}/scan-cache-build
+    -DROOT=${CMAKE_SOURCE_DIR}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/scan_cache_test.cmake)
