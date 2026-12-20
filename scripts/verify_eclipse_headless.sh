@@ -68,22 +68,24 @@ run_eclipse() {
   fi
   cmd+=("$@")
   echo "+ ${cmd[*]}"
-  set +e
   if command -v xvfb-run >/dev/null 2>&1 && [[ -z "${DISPLAY:-}" ]]; then
     timeout 900 xvfb-run -a "${cmd[@]}" >"${log}" 2>&1
   else
     timeout 900 "${cmd[@]}" >"${log}" 2>&1
   fi
   local rc=$?
-  set -e
   cat "${log}"
   return ${rc}
 }
 
 echo "==> V3: importing ${PROJECT_DIR} into Eclipse workspace ${WORKSPACE}"
 IMPORT_LOG="${WORKSPACE}/import.log"
-if ! run_eclipse "${IMPORT_LOG}" -import "${PROJECT_DIR}" -verbose; then
-  echo "V3 FAIL: Eclipse import failed" >&2
+set +e
+run_eclipse "${IMPORT_LOG}" -import "${PROJECT_DIR}" -verbose
+IMPORT_RC=$?
+set -e
+if [[ ${IMPORT_RC} -ne 0 ]]; then
+  echo "V3 FAIL: Eclipse import failed (exit ${IMPORT_RC})" >&2
   exit 1
 fi
 
@@ -95,8 +97,14 @@ fi
 echo "V3 OK: project metadata created at ${META}"
 
 if [[ -f "${WORKSPACE}/.metadata/.log" ]]; then
-  if grep -nE '!ENTRY .* [4-9] [0-9]+ .*' "${WORKSPACE}/.metadata/.log" | head -20; then
-    echo "V3 WARN: errors found in Eclipse .metadata/.log (see above)"
+  if grep -q "Indexed '${NAME}'" "${WORKSPACE}/.metadata/.log"; then
+    grep "Indexed '${NAME}'" "${WORKSPACE}/.metadata/.log" | tail -1
+    echo "V3 OK: Eclipse indexer processed '${NAME}'"
+  else
+    echo "V3 WARN: Eclipse indexer summary not found in .metadata/.log"
+  fi
+  if grep -nE '!ENTRY .* [4-9] [0-9]+ .*' "${WORKSPACE}/.metadata/.log" | head -10; then
+    echo "V3 WARN: errors found in Eclipse .metadata/.log (see above; full log in artifact)"
   fi
 fi
 
