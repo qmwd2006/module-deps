@@ -9,7 +9,7 @@
 | 目录内容 | 生成的 target 类型 |
 | --- | --- |
 | `src/` 里有 `main.cpp`（`main.cc/.cxx/.c`） | 可执行文件 |
-| 有 `src/`（无 main）或 `proto/` | `STATIC` 库 |
+| 有 `src/`（无 main）或 `proto/` | 库（默认 `STATIC`，`BUILD_SHARED_LIBS=ON` 时为 `SHARED`） |
 | 只有 `inc/` | `INTERFACE`（纯头文件）库 |
 
 - `<module>/inc` 是对外暴露的头文件根目录（消费者的 include 根）。
@@ -72,12 +72,18 @@ graph LR
 
 ### 外部/第三方依赖
 
-内部模块用 `module_deps`；外部 target（`Threads::Threads`、`fmt::fmt` 等）用 `module_deps_link` 私有挂到某个模块上：
+内部模块用 `module_deps`；外部 target 用 `module_deps_link` 挂到模块上，可指定可见性：
 
 ```cmake
 find_package(Threads REQUIRED)
-module_deps_link(code/tools/t1 Threads::Threads)   # PRIVATE，不向外传递
+module_deps_link(code/tools/t1 Threads::Threads)            # 默认 PRIVATE（只在 .cpp 用）
+# 若公共头 include 了外部 header-only 库，用 PUBLIC 让消费者也能 include：
+module_deps_link(some/module PUBLIC nlohmann_json::nlohmann_json)
 ```
+
+- `PRIVATE`（默认）：外部 target 的 include/链接只在编译本模块时使用；
+- `PUBLIC`：外部依赖随模块一起传播（公共头用到外部库时使用）；
+- `INTERFACE`：仅传播（header-only 模块强制 `INTERFACE`）。
 
 ### 模块级编译/链接参数
 
@@ -241,7 +247,7 @@ ctest --test-dir build --output-on-failure
 ./build.sh --no-ccache                  # 关闭 ccache（即使已安装）
 ```
 
-ccache：若 PATH 中有 `ccache`，配置期自动设 `CMAKE_C(XX)_COMPILER_LAUNCHER`（`MODULE_DEPS_USE_CCACHE` 默认 `ON`）；`--no-ccache` 或 `-DMODULE_DEPS_USE_CCACHE=OFF` 可关闭。
+ccache：`module_deps` 包含即生效（默认 `MODULE_DEPS_USE_CCACHE=ON`），所有 include 它的项目（含测试子工程）都用 ccache；`--no-ccache` 或 `-DMODULE_DEPS_USE_CCACHE=OFF` 关闭。
 
 或用 CMake Presets（`CMakePresets.json`）：
 
@@ -264,6 +270,9 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `positive_check` | 编译通过 | 合法依赖图通过 `module_deps_check()` |
 | `positive_check_strict` | 编译通过 | 公共头自包含，通过严格检查 |
 | `positive_external_link` | 编译通过 | `module_deps_link` 挂外部 target |
+| `external_public` | 编译通过 | `module_deps_link(... PUBLIC ...)` 让公共头用的外部头向外传播 |
+| `external_private_fail` | 编译失败 | 外部依赖 PRIVATE 时，消费者编译不过（不传播） |
+| `shared` / `shared_run` | 通过 | `BUILD_SHARED_LIBS=ON` 构建共享库并运行 `10 11` |
 | `positive_module_options` | 编译通过 | `module_deps_options` 的 `DEFINITIONS` 生效 |
 | `linkopts` | 通过 | `LINK_OPTIONS` 进入链接命令且可运行 |
 | `protobuf` | 编译通过 | `proto/` 代码生成、公共头暴露、可执行程序链接运行（9） |

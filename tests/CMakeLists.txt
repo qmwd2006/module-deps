@@ -25,6 +25,8 @@ _add_case(positive_check             PASS "")
 _add_case(positive_check_strict      PASS "")
 _add_case(positive_external_link     PASS "")
 _add_case(positive_module_options    PASS "")
+_add_case(external_public            PASS "")
+_add_case(shared                     PASS "")
 _add_case(protobuf                   PASS "")
 _add_case(json                       PASS "")
 
@@ -34,6 +36,14 @@ add_test(NAME json_run
 set_tests_properties(json_run PROPERTIES
   DEPENDS json
   PASS_REGULAR_EXPRESSION [["hello":"world"]])
+
+add_test(NAME shared_run
+  COMMAND ${CMAKE_BINARY_DIR}/testcases/shared/code_bin_b1)
+set_tests_properties(shared_run PROPERTIES
+  DEPENDS shared
+  PASS_REGULAR_EXPRESSION "10 11")
+
+_add_case(external_private_fail    BUILD_FAIL "No such file")
 _add_case(neg_transitive_i1          BUILD_FAIL "No such file")
 _add_case(neg_transitive_t1          BUILD_FAIL "No such file")
 _add_case(neg_sibling_t2             BUILD_FAIL "No such file")

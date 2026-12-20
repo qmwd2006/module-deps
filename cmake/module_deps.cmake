@@ -26,9 +26,9 @@
 #       module_deps(code/tools/t2 code/tools/t1)
 #       module_deps(code/bin/b1  code/tools/t1 code/tools/t2)
 #
-#       module_deps_link(<module> <target> ...)  # attach external/imported targets (PRIVATE)
-#       module_deps_check()                      # optional configure-time static include check
-#       module_deps_options(<module> [DEFINITIONS ...] [COMPILE_OPTIONS ...] [INCLUDE_DIRS ...])
+#       module_deps_link(<module> [PUBLIC|PRIVATE|INTERFACE] <target> ...)  # external/imported targets
+#       module_deps_check([STRICT_PUBLIC_HEADERS])   # default-enforced; strict adds public-header rules
+#       module_deps_options(<module> [DEFINITIONS ...] [COMPILE_OPTIONS ...] [LINK_OPTIONS ...] [LINK_DIRS ...])
 #       module_deps_install([FIND_DEPENDENCIES <pkg>...])
 #       module_deps_export_graph(<file> [JSON|DOT|MERMAID])
 #       module_deps_export_includes(<file>)      # declared vs actual include edges (JSON)
@@ -68,6 +68,18 @@ if(NOT DEFINED MODULE_DEPS_SOURCE_ROOT)
 endif()
 cmake_path(NORMAL_PATH MODULE_DEPS_SOURCE_ROOT)
 set_property(GLOBAL PROPERTY MODULE_DEPS_SOURCE_ROOT "${MODULE_DEPS_SOURCE_ROOT}")
+
+# Optional ccache for every project that includes module_deps (affects targets
+# created after this point). Respects an already-configured compiler launcher.
+option(MODULE_DEPS_USE_CCACHE "Use ccache for compilation when available" ON)
+if(NOT DEFINED CCACHE_PROGRAM)
+  find_program(CCACHE_PROGRAM ccache)
+endif()
+if(MODULE_DEPS_USE_CCACHE AND CCACHE_PROGRAM AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
+  set(CMAKE_C_COMPILER_LAUNCHER   "${CCACHE_PROGRAM}")
+  set(CMAKE_CXX_COMPILER_LAUNCHER "${CCACHE_PROGRAM}")
+  message(STATUS "module_deps: using ccache (${CCACHE_PROGRAM})")
+endif()
 
 # Map a module path ("code/tools/t1") to a legal CMake target name
 # ("code_tools_t1").
@@ -253,7 +265,7 @@ function(module_deps module)
       target_link_libraries("${_tgt}" PRIVATE ${_protobuf_target})
     endif()
   elseif(IS_DIRECTORY "${_src}" OR _has_proto)
-    add_library("${_tgt}" STATIC ${_sources})
+    add_library("${_tgt}" ${_sources})  # STATIC by default; SHARED if BUILD_SHARED_LIBS=ON
     if(IS_DIRECTORY "${_inc}")
       target_include_directories("${_tgt}" PUBLIC "$<BUILD_INTERFACE:${_inc}>")
     endif()
@@ -308,16 +320,31 @@ function(module_deps_link module)
     message(FATAL_ERROR
       "module_deps_link: module '${module}' is not declared; call module_deps() first")
   endif()
+
+  # Optional visibility keyword: module_deps_link(<mod> [PUBLIC|PRIVATE|INTERFACE] <t...>)
+  set(_libs ${ARGN})
+  set(_mode "")
+  if(_libs)
+    list(GET _libs 0 _first)
+    if(_first STREQUAL "PUBLIC" OR _first STREQUAL "PRIVATE" OR _first STREQUAL "INTERFACE")
+      set(_mode "${_first}")
+      list(REMOVE_AT _libs 0)
+    endif()
+  endif()
+
   get_target_property(_ttype "${_tgt}" TYPE)
-  foreach(_lib IN LISTS ARGN)
+  if(_ttype STREQUAL "INTERFACE_LIBRARY")
+    # header-only module: linkage can only be INTERFACE
+    set(_mode "INTERFACE")
+  elseif(NOT _mode)
+    set(_mode "PRIVATE")
+  endif()
+
+  foreach(_lib IN LISTS _libs)
     if(NOT TARGET "${_lib}")
       message(FATAL_ERROR "module_deps_link: '${_lib}' is not a known target")
     endif()
-    if(_ttype STREQUAL "INTERFACE_LIBRARY")
-      target_link_libraries("${_tgt}" INTERFACE "${_lib}")
-    else()
-      target_link_libraries("${_tgt}" PRIVATE "${_lib}")
-    endif()
+    target_link_libraries("${_tgt}" ${_mode} "${_lib}")
   endforeach()
 endfunction()
 
@@ -431,7 +458,7 @@ function(_module_deps_scan_includes module strict_public out_edges out_violation
   set(_files "")
   foreach(_sub inc src)
     if(IS_DIRECTORY "${_dir}/${_sub}")
-      file(GLOB_RECURSE _found "${_dir}/${_sub}/*")
+      file(GLOB_RECURSE _found CONFIGURE_DEPENDS "${_dir}/${_sub}/*")
       foreach(_f IN LISTS _found)
         if(IS_DIRECTORY "${_f}")
           continue()
