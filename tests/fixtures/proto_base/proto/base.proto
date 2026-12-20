@@ -1,0 +1,7 @@
+syntax = "proto3";
+
+package pbase;
+
+message Base {
+  int32 v = 1;
+}

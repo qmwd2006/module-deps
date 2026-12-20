@@ -30,6 +30,13 @@ _add_case(std_standard               PASS "")
 _add_case(external_public            PASS "")
 _add_case(shared                     PASS "")
 _add_case(protobuf                   PASS "")
+_add_case(protobuf_import            PASS "")
+
+add_test(NAME protobuf_import_run
+  COMMAND ${CMAKE_BINARY_DIR}/testcases/protobuf_import/tests_fixtures_proto_ext_app)
+set_tests_properties(protobuf_import_run PROPERTIES
+  DEPENDS protobuf_import
+  PASS_REGULAR_EXPRESSION "7")
 _add_case(json                       PASS "")
 
 # json: the executable built by the case must run and produce real JSON.
@@ -61,6 +68,7 @@ _add_case(neg_options_include_dirs   CONFIG_FAIL "INCLUDE_DIRS is not allowed")
 _add_case(neg_public_includes_private CONFIG_FAIL "private header")
 _add_case(neg_auto_check             CONFIG_FAIL "not a declared dependency")
 _add_case(neg_c_language             CONFIG_FAIL "has C sources")
+_add_case(neg_proto_import_transitive BUILD_FAIL "No such file")
 
 add_test(NAME linkopts
   COMMAND ${CMAKE_COMMAND}

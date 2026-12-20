@@ -112,12 +112,14 @@ module_deps_options(code/tools/t1
 code/proto/api/proto/greeting.proto   # -> 生成 greeting.pb.cc / greeting.pb.h
 ```
 
-- 配置期运行 `protoc --cpp_out` 生成到构建目录，`.pb.cc` 编入模块库（支持 `proto/` 子目录与同模块 proto 互 import）；
+- 配置期运行 `protoc --cpp_out` 生成到构建目录，`.pb.cc` 编入模块库（支持 `proto/` 子目录与同模块/跨模块 import）；
 - 生成的 `.pb.h` 作为模块**公共头**暴露（BUILD 与 INSTALL 都带上）；
-- protobuf 作为外部依赖以 **PUBLIC** 传播（消费者需要 protobuf 头/库），导出时 `Config.cmake` 自动 `find_dependency(Protobuf)`；
+- protobuf 作为外部依赖以 **PUBLIC** 传播（消费者需要 protobuf 头/库），导出时 `Config.cmake` 自动 `find_dependency(<protobuf 包> CONFIG)`；
 - 优先使用 protobuf 的 CMake CONFIG 包（现代 protobuf 链接需 abseil，自带依赖），找不到再回退 `FindProtobuf`。
 
-依赖：系统需有 `protoc` 与 libprotobuf 开发头（如 `protobuf-dev`）。`protobuf` 用例验证 proto-only、含 inc/src 的 proto 模块，以及最终可执行程序链接运行（输出 `9`）。
+**跨模块 import**：模块 A 的 proto 可 `import "other.proto"`，只要 A 通过 `module_deps` 声明依赖拥有该 proto 的模块 B（B 需先于 A 声明）。protoc 会把依赖链上的 proto 目录加入 `--proto_path`；但**生成头不传递**——消费 A 生成头的模块必须同时声明 B（否则找不到 `other.pb.h`），保持非传递可见性。`protobuf_import`/`neg_proto_import_transitive` 用例验证这一点。
+
+依赖：系统需有 `protoc` 与 libprotobuf 开发头（如 `protobuf-dev`）。
 
 ### 单头文件库（如 nlohmann/json）
 
@@ -301,6 +303,8 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `std_standard` | 编译通过 | `STANDARD 20` 让模块用 C++20（项目默认 17） |
 | `linkopts` | 通过 | `LINK_OPTIONS` 进入链接命令且可运行 |
 | `protobuf` | 编译通过 | `proto/` 代码生成、公共头暴露、可执行程序链接运行（9） |
+| `protobuf_import` / `protobuf_import_run` | 通过 | 跨模块 `import "base.proto"`，运行输出 `7` |
+| `neg_proto_import_transitive` | 编译失败 | 只依赖 proto_ext 时 `base.pb.h` 不可见（生成头不传递） |
 | `json` | 编译通过 | 依赖 header-only 的 nlohmann/json 单头模块 |
 | `json_run` | 运行 | 输出 `{"hello":"world","n":42}` |
 | `run_b2` | 运行 | `b2` 输出 `6 8 OK 13 5`（多层+菱形依赖） |
