@@ -741,12 +741,40 @@ endfunction()
 
 # -----------------------------------------------------------------------------
 # module_deps_options(<module>
-#     [DEFINITIONS <def>...] [COMPILE_OPTIONS <opt>...] [INCLUDE_DIRS <dir>...])
-#   Per-module build configuration. Applies PRIVATE compile definitions, compile
-#   options and extra include directories (e.g. generated headers). Relative
-#   INCLUDE_DIRS resolve against MODULE_DEPS_SOURCE_ROOT. Header-only modules have
-#   no compilation unit, so this is rejected for them.
+#     [DEFINITIONS <def>...] [COMPILE_OPTIONS <opt>...]
+#     [LINK_OPTIONS <opt>...] [LINK_DIRS <dir>...])
+#   Per-module build configuration:
+#     - DEFINITIONS     -> target_compile_definitions PRIVATE
+#     - COMPILE_OPTIONS -> target_compile_options PRIVATE
+#     - LINK_OPTIONS    -> target_link_options PUBLIC (so the final link sees them)
+#     - LINK_DIRS       -> target_link_directories PUBLIC (relative to source root)
+#   Generator expressions ($<CONFIG:...>) are allowed in any option list.
+#
+#   IMPORTANT: include directories CANNOT be set here. A module's include roots
+#   are fixed to its own inc/ plus its declared dependencies (module_deps); that
+#   is precisely what enforces non-transitive header visibility. Passing
+#   INCLUDE_DIRS is a hard error. For generated headers, produce them under the
+#   module's inc/ (or rely on the protobuf integration which wires gen dirs).
+#   Header-only modules have no compilation unit, so this is rejected too.
 # -----------------------------------------------------------------------------
+function(_module_deps_abs_paths out)
+  get_property(_root GLOBAL PROPERTY MODULE_DEPS_SOURCE_ROOT)
+  if(NOT _root)
+    set(_root "${MODULE_DEPS_SOURCE_ROOT}")
+  endif()
+  set(_res "")
+  foreach(_d IN LISTS ARGN)
+    if(IS_ABSOLUTE "${_d}")
+      set(_dd "${_d}")
+    else()
+      set(_dd "${_root}/${_d}")
+    endif()
+    cmake_path(NORMAL_PATH _dd)
+    list(APPEND _res "${_dd}")
+  endforeach()
+  set(${out} "${_res}" PARENT_SCOPE)
+endfunction()
+
 function(module_deps_options module)
   cmake_path(NORMAL_PATH module)
   _module_deps_target_name(_tgt "${module}")
@@ -763,20 +791,29 @@ function(module_deps_options module)
 
   set(_defs "")
   set(_opts "")
-  set(_incs "")
+  set(_lopts "")
+  set(_ldirs "")
   set(_mode "")
   foreach(_a IN LISTS ARGN)
-    if(_a STREQUAL "DEFINITIONS" OR _a STREQUAL "COMPILE_OPTIONS" OR _a STREQUAL "INCLUDE_DIRS")
+    if(_a STREQUAL "INCLUDE_DIRS")
+      message(FATAL_ERROR
+        "module_deps_options: INCLUDE_DIRS is not allowed; a module's include roots are "
+        "fixed to its own inc/ plus its declared dependencies. Put generated headers under "
+        "inc/ (or let the protobuf integration wire its gen dir) instead.")
+    elseif(_a STREQUAL "DEFINITIONS" OR _a STREQUAL "COMPILE_OPTIONS"
+           OR _a STREQUAL "LINK_OPTIONS" OR _a STREQUAL "LINK_DIRS")
       set(_mode "${_a}")
     elseif(_mode STREQUAL "DEFINITIONS")
       list(APPEND _defs "${_a}")
     elseif(_mode STREQUAL "COMPILE_OPTIONS")
       list(APPEND _opts "${_a}")
-    elseif(_mode STREQUAL "INCLUDE_DIRS")
-      list(APPEND _incs "${_a}")
+    elseif(_mode STREQUAL "LINK_OPTIONS")
+      list(APPEND _lopts "${_a}")
+    elseif(_mode STREQUAL "LINK_DIRS")
+      list(APPEND _ldirs "${_a}")
     else()
       message(FATAL_ERROR
-        "module_deps_options: unexpected argument '${_a}'; expected DEFINITIONS/COMPILE_OPTIONS/INCLUDE_DIRS first")
+        "module_deps_options: unexpected argument '${_a}'; expected DEFINITIONS/COMPILE_OPTIONS/LINK_OPTIONS/LINK_DIRS first")
     endif()
   endforeach()
 
@@ -786,22 +823,12 @@ function(module_deps_options module)
   if(_opts)
     target_compile_options("${_tgt}" PRIVATE ${_opts})
   endif()
-  if(_incs)
-    get_property(_root GLOBAL PROPERTY MODULE_DEPS_SOURCE_ROOT)
-    if(NOT _root)
-      set(_root "${MODULE_DEPS_SOURCE_ROOT}")
-    endif()
-    set(_abs_incs "")
-    foreach(_d IN LISTS _incs)
-      if(IS_ABSOLUTE "${_d}")
-        set(_dd "${_d}")
-      else()
-        set(_dd "${_root}/${_d}")
-      endif()
-      cmake_path(NORMAL_PATH _dd)
-      list(APPEND _abs_incs "${_dd}")
-    endforeach()
-    target_include_directories("${_tgt}" PRIVATE ${_abs_incs})
+  if(_lopts)
+    target_link_options("${_tgt}" PUBLIC ${_lopts})
+  endif()
+  if(_ldirs)
+    _module_deps_abs_paths(_abs_ldirs ${_ldirs})
+    target_link_directories("${_tgt}" PUBLIC ${_abs_ldirs})
   endif()
 endfunction()
 

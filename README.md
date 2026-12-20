@@ -79,18 +79,21 @@ find_package(Threads REQUIRED)
 module_deps_link(code/tools/t1 Threads::Threads)   # PRIVATE，不向外传递
 ```
 
-### 模块级编译选项
+### 模块级编译/链接参数
 
-生成头文件目录、宏、编译选项等按模块用 `module_deps_options`（均为 PRIVATE，相对 `INCLUDE_DIRS` 以根目录解析）：
+按模块设置**编译参数**与**链接参数**（`module_deps_options`）：
 
 ```cmake
 module_deps_options(code/tools/t1
-  DEFINITIONS T1_FAST_PATH=1
-  COMPILE_OPTIONS -Wall
-  INCLUDE_DIRS build/generated/t1)
+  DEFINITIONS T1_FAST_PATH=1      # 宏，PRIVATE
+  COMPILE_OPTIONS -Wall           # 编译选项，PRIVATE
+  LINK_OPTIONS -Wl,--no-undefined # 链接选项，PUBLIC（最终链接可见）
+  LINK_DIRS build/libs/t1)        # 链接目录，PUBLIC（相对根目录解析）
 ```
 
-纯头文件模块没有编译单元，调用会报错（应加 `src/` 或改用 `module_deps_link`）。
+支持 `$<CONFIG:...>` 生成器表达式，例如 `COMPILE_OPTIONS $<$<CONFIG:Debug>:-O0>`。
+
+**头文件目录不可设置**：模块的 include 根固定为自身 `inc/` + 已声明依赖，这是非传递可见性的基础；传入 `INCLUDE_DIRS` 会配置期报错。generated 头请放到模块 `inc/`（protobuf 由集成自动处理 gen 目录）。纯头文件模块无编译单元，也会被拒绝。
 
 ### Protobuf 支持
 
@@ -266,7 +269,8 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `positive_check` | 编译通过 | 合法依赖图通过 `module_deps_check()` |
 | `positive_check_strict` | 编译通过 | 公共头自包含，通过严格检查 |
 | `positive_external_link` | 编译通过 | `module_deps_link` 挂外部 target |
-| `positive_module_options` | 编译通过 | `module_deps_options` 的宏 + 生成头目录生效 |
+| `positive_module_options` | 编译通过 | `module_deps_options` 的 `DEFINITIONS` 生效 |
+| `linkopts` | 通过 | `LINK_OPTIONS` 进入链接命令且可运行 |
 | `protobuf` | 编译通过 | `proto/` 代码生成、公共头暴露、可执行程序链接运行（9） |
 | `json` | 编译通过 | 依赖 header-only 的 nlohmann/json 单头模块 |
 | `json_run` | 运行 | 输出 `{"hello":"world","n":42}` |
@@ -282,8 +286,9 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `neg_public_header_leak` | 配置失败 | 公共头 include 依赖头，被严格检查拒绝 |
 | `neg_name_collision` | 配置失败 | 两个模块归一后 target 名冲突被拒绝 |
 | `neg_options_headeronly` | 配置失败 | 纯头文件模块设置编译选项被拒绝 |
+| `neg_options_include_dirs` | 配置失败 | `INCLUDE_DIRS` 被拒绝（include 根固定） |
 | `install_export` | 通过 | 安装后 `find_package` 消费成功，且非传递隔离仍成立 |
-| `graph_export` | 通过 | 依赖图 JSON 结构正确（4 模块、t2→t1） |
+| `graph_export` | 通过 | 依赖图 JSON/DOT/Mermaid 结构与边正确（10 模块） |
 | `includes_export` | 通过 | 实际 include 边与声明依赖一致、无未声明/未使用 |
 | `external_dep_install` | 通过 | 导出包 `find_dependency(Threads)` 自动生效 |
 

@@ -45,6 +45,14 @@ _add_case(neg_relative_bypass_check  CONFIG_FAIL "not a declared dependency")
 _add_case(neg_public_header_leak     CONFIG_FAIL "public headers must be self-contained")
 _add_case(neg_name_collision         CONFIG_FAIL "target-name collision")
 _add_case(neg_options_headeronly     CONFIG_FAIL "header-only module")
+_add_case(neg_options_include_dirs   CONFIG_FAIL "INCLUDE_DIRS is not allowed")
+
+add_test(NAME linkopts
+  COMMAND ${CMAKE_COMMAND}
+    -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/cases/linkopts
+    -DBIN=${CMAKE_BINARY_DIR}/testcases/linkopts
+    -DROOT=${CMAKE_SOURCE_DIR}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/linkopts_test.cmake)
 
 add_test(NAME install_export
   COMMAND ${CMAKE_COMMAND}
