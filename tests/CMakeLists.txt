@@ -95,6 +95,7 @@ add_test(NAME graph_export
 add_test(NAME includes_export
   COMMAND ${CMAKE_COMMAND}
     -DFILE=${CMAKE_BINARY_DIR}/module-includes.json
+    -DGRAPH=${CMAKE_BINARY_DIR}/module-deps-graph.json
     -P ${CMAKE_CURRENT_SOURCE_DIR}/check_includes.cmake)
 
 add_test(NAME external_dep_install

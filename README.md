@@ -332,8 +332,8 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `scan_cache` | 通过 | 第二次 configure 命中 include 扫描缓存（hits > 0） |
 | `scan_cache_prune` | 通过 | 删除文件后其缓存条目在下次 configure 被清理 |
 | `install_export` | 通过 | 安装后 `find_package` 消费成功，且非传递隔离仍成立 |
-| `graph_export` | 通过 | 依赖图 JSON/DOT/Mermaid 结构与边正确（10 模块） |
-| `includes_export` | 通过 | 实际 include 边与声明依赖一致、无未声明/未使用 |
+| `graph_export` | 通过 | 依赖图 JSON 自洽；DOT/Mermaid 节点与边和 JSON 一致 |
+| `includes_export` | 通过 | 实际 include == 声明依赖，且与依赖图一致 |
 | `external_dep_install` | 通过 | 导出包 `find_dependency(Threads)` 自动生效 |
 
 ## 目录结构
