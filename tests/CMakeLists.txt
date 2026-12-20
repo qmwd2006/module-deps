@@ -126,6 +126,16 @@ add_test(NAME linkdirs_install
     -DROOT=${CMAKE_SOURCE_DIR}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/linkdirs_install_test.cmake)
 
+add_test(NAME proto_import_install
+  COMMAND ${CMAKE_COMMAND}
+    -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/proto_import_install
+    -DBUILD_DIR=${CMAKE_BINARY_DIR}/proto-import-project-build
+    -DPREFIX=${CMAKE_BINARY_DIR}/proto-import-prefix
+    -DCONSUMER_SRC=${CMAKE_CURRENT_SOURCE_DIR}/proto_import_install/consumer
+    -DCONSUMER_BIN=${CMAKE_BINARY_DIR}/proto-import-consumer-build
+    -DROOT=${CMAKE_SOURCE_DIR}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/proto_import_install_test.cmake)
+
 add_test(NAME monorepo
   COMMAND ${CMAKE_COMMAND}
     -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/monorepo

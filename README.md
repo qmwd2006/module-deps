@@ -326,6 +326,7 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `neg_public_includes_private` | 配置失败 | 公共头 include 自身 `src/` 私有头被拒绝（strict） |
 | `neg_auto_check` | 配置失败 | 未显式调用 `module_deps_check()` 也会在 finalize 自动检查 |
 | `proto_install` | 通过 | protobuf 包安装后由 `find_dependency(protobuf CONFIG)` 消费成功 |
+| `proto_import_install` | 通过 | 跨模块 proto import 的包安装后消费成功（输出 6；消费者链接两个模块） |
 | `linkdirs_install` | 通过 | `LINK_DIRS` 不泄漏绝对路径进导出包 |
 | `monorepo` | 通过 | 两组件同名模块在各自命名空间共存、独立构建/安装；合并依赖图与 include 报告包含两个命名空间 |
 | `unit_helpers` | 通过 | `_module_deps_plain_target`/`_module_deps_target_lookup`/`_module_deps_ns_key` 单元校验 |

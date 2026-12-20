@@ -1,0 +1,12 @@
+cmake_minimum_required(VERSION 3.20)
+project(protoimp_pkg CXX)
+if(NOT DEFINED MODULE_DEPS_REPO_ROOT)
+  message(FATAL_ERROR "MODULE_DEPS_REPO_ROOT is required")
+endif()
+set(CMAKE_CXX_STANDARD 17)
+set(MODULE_DEPS_SOURCE_ROOT "${MODULE_DEPS_REPO_ROOT}" CACHE PATH "" FORCE)
+include("${MODULE_DEPS_REPO_ROOT}/cmake/module_deps.cmake")
+
+module_deps(tests/fixtures/proto_base)
+module_deps(tests/fixtures/proto_ext tests/fixtures/proto_base)
+module_deps_install()
