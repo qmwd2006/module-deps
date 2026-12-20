@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -48,7 +48,7 @@ jobs:
 
       - name: Cache Eclipse C/C++ IDE
         id: eclipse-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/eclipse-cpp
           key: eclipse-cpp-2025-12-R-linux-x86_64
@@ -80,7 +80,7 @@ jobs:
 
       - name: Save Eclipse cache
         if: steps.eclipse-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: ${{ runner.temp }}/eclipse-cpp
           key: eclipse-cpp-2025-12-R-linux-x86_64
@@ -102,7 +102,7 @@ jobs:
 
       - name: Upload Eclipse logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: eclipse-headless-logs
           path: ${{ runner.temp }}/eclipse-ws
