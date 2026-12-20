@@ -20,6 +20,9 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(module_deps)
 
+# Layer order (bottom -> top): a module may only depend on the same or a lower layer.
+module_deps_layers(code/infra code/libs code/tools code/bin)
+
 # -----------------------------------------------------------------------------
 # Module dependency graph. Each line defines one module and the exact set of
 # modules it may include. Dependency must be named first, dependent after.

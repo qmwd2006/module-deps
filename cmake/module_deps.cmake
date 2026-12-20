@@ -28,7 +28,10 @@
 #
 #       module_deps_link(<module> [PUBLIC|PRIVATE|INTERFACE] <target> ...)  # external/imported targets
 #       module_deps_check([STRICT_PUBLIC_HEADERS])   # default-enforced; strict adds public-header rules
-#       module_deps_options(<module> [DEFINITIONS ...] [COMPILE_OPTIONS ...] [LINK_OPTIONS ...] [LINK_DIRS ...] [STANDARD <n>])
+#       module_deps_options(<module> [DEFINITIONS ...] [COMPILE_OPTIONS ...] [LINK_OPTIONS ...] [LINK_DIRS ...] [STANDARD <n>] [UNITY ON|OFF])
+#       module_deps_layers(<layer-prefix> ...)       # bottom -> top; deps may only go same/lower
+#       module_deps_test(<module>)                   # <module>/test/*.cpp + GTest + ctest
+#       module_deps_bench(<module>)                  # <module>/bench/*.cpp + Google Benchmark
 #       module_deps_install([NAMESPACE <ns>] [PACKAGE <name>] [FIND_DEPENDENCIES <pkg>...])
 #       module_deps_export_graph(<file> [JSON|DOT|MERMAID] [NAMESPACE <ns>])
 #       module_deps_export_includes(<file> [NAMESPACE <ns>])   # declared vs actual include edges
@@ -126,6 +129,46 @@ function(module_deps_namespace name)
     set(MODULE_DEPS_SOURCE_ROOT "${_ND_ROOT}" PARENT_SCOPE)
   endif()
   _module_deps_register_namespace("${name}" "${_ND_ROOT}")
+endfunction()
+
+# Declare layer prefixes for the current namespace, ordered bottom -> top.
+# Dependencies may only point to the same or a lower layer.
+function(module_deps_layers)
+  if(NOT ARGN)
+    return()
+  endif()
+  _module_deps_register_namespace("${MODULE_DEPS_NAMESPACE}" "${MODULE_DEPS_SOURCE_ROOT}")
+  _module_deps_ns_key(_nk "${MODULE_DEPS_NAMESPACE}")
+  set_property(GLOBAL PROPERTY "MODULE_DEPS_LAYERS_${_nk}" "${ARGN}")
+endfunction()
+
+# Return the index of the longest declared layer prefix matching `mod`, or -1.
+function(_module_deps_layer_index out mod)
+  _module_deps_ns_key(_nk "${MODULE_DEPS_NAMESPACE}")
+  get_property(_layers GLOBAL PROPERTY "MODULE_DEPS_LAYERS_${_nk}")
+  set(_bestlen -1)
+  set(_bestidx -1)
+  set(_i 0)
+  foreach(_l IN LISTS _layers)
+    set(_match FALSE)
+    if("${mod}" STREQUAL "${_l}")
+      set(_match TRUE)
+    else()
+      string(FIND "${mod}" "${_l}/" _pp)
+      if(_pp EQUAL 0)
+        set(_match TRUE)
+      endif()
+    endif()
+    if(_match)
+      string(LENGTH "${_l}" _ll)
+      if(_ll GREATER _bestlen)
+        set(_bestlen "${_ll}")
+        set(_bestidx "${_i}")
+      endif()
+    endif()
+    math(EXPR _i "${_i}+1")
+  endforeach()
+  set(${out} "${_bestidx}" PARENT_SCOPE)
 endfunction()
 
 # Map a module path ("code/tools/t1") to a legal CMake target name. Under a
@@ -253,6 +296,16 @@ function(_module_deps_finalize)
         continue()
       endif()
 
+      get_property(_layers GLOBAL PROPERTY "MODULE_DEPS_LAYERS_${_nk}")
+      set(_mi -1)
+      if(_layers)
+        _module_deps_layer_index(_mi "${_module}")
+        if(_mi EQUAL -1)
+          message(FATAL_ERROR
+            "module_deps: module '${_module}' is not under any declared layer")
+        endif()
+      endif()
+
       get_property(_deps GLOBAL PROPERTY "MODULE_DEPS_DEPS_${_tgt}")
       if(NOT _deps)
         continue()
@@ -276,6 +329,20 @@ function(_module_deps_finalize)
           message(FATAL_ERROR
             "module_deps: module '${_module}' depends on '${_dep}', which is an "
             "executable; only library modules can be depended on")
+        endif()
+        if(_layers)
+          _module_deps_layer_index(_di "${_dep}")
+          if(_di EQUAL -1)
+            message(FATAL_ERROR
+              "module_deps: dependency '${_dep}' is not under any declared layer")
+          endif()
+          if(_di GREATER _mi)
+            list(GET _layers ${_mi} _ml)
+            list(GET _layers ${_di} _dl)
+            message(FATAL_ERROR
+              "module_deps: layer violation: '${_module}' (${_ml}) cannot depend on "
+              "higher layer '${_dep}' (${_dl})")
+          endif()
         endif()
         # PRIVATE: the dependency's include roots are used to build *this*
         # target, but are NOT re-exported to targets linking this one.
@@ -1012,6 +1079,68 @@ function(module_deps_install)
 endfunction()
 
 # -----------------------------------------------------------------------------
+# module_deps_test(<module>)
+#   Build <module>/test/*.cpp as an executable linked against the module and
+#   GTest::gtest_main, and register it with CTest. Requires GTest (find_package
+#   is performed on demand).
+# -----------------------------------------------------------------------------
+function(module_deps_test module)
+  cmake_path(NORMAL_PATH module)
+  _module_deps_target_lookup(_tgt "${module}")
+  if(NOT TARGET "${_tgt}")
+    message(FATAL_ERROR "module_deps_test: module '${module}' is not declared")
+  endif()
+  _module_deps_module_dir(_dir "${module}")
+  if(NOT IS_DIRECTORY "${_dir}/test")
+    message(FATAL_ERROR "module_deps_test: '${module}' has no test/ directory")
+  endif()
+  file(GLOB_RECURSE _tests CONFIGURE_DEPENDS "${_dir}/test/*.cpp")
+  if(NOT _tests)
+    message(FATAL_ERROR "module_deps_test: '${module}/test' has no sources")
+  endif()
+  if(NOT TARGET GTest::gtest_main)
+    find_package(GTest REQUIRED)
+  endif()
+  set(_ttgt "${_tgt}_test")
+  if(TARGET "${_ttgt}")
+    message(FATAL_ERROR "module_deps_test: target '${_ttgt}' already exists")
+  endif()
+  add_executable("${_ttgt}" ${_tests})
+  target_link_libraries("${_ttgt}" PRIVATE "${_tgt}" GTest::gtest_main)
+  add_test(NAME "${_ttgt}" COMMAND "${_ttgt}")
+endfunction()
+
+# -----------------------------------------------------------------------------
+# module_deps_bench(<module>)
+#   Build <module>/bench/*.cpp as an executable linked against the module and
+#   benchmark::benchmark. Not registered with CTest.
+# -----------------------------------------------------------------------------
+function(module_deps_bench module)
+  cmake_path(NORMAL_PATH module)
+  _module_deps_target_lookup(_tgt "${module}")
+  if(NOT TARGET "${_tgt}")
+    message(FATAL_ERROR "module_deps_bench: module '${module}' is not declared")
+  endif()
+  _module_deps_module_dir(_dir "${module}")
+  if(NOT IS_DIRECTORY "${_dir}/bench")
+    message(FATAL_ERROR "module_deps_bench: '${module}' has no bench/ directory")
+  endif()
+  file(GLOB_RECURSE _benches CONFIGURE_DEPENDS "${_dir}/bench/*.cpp")
+  if(NOT _benches)
+    message(FATAL_ERROR "module_deps_bench: '${module}/bench' has no sources")
+  endif()
+  if(NOT TARGET benchmark::benchmark)
+    find_package(benchmark REQUIRED)
+  endif()
+  set(_btgt "${_tgt}_bench")
+  if(TARGET "${_btgt}")
+    message(FATAL_ERROR "module_deps_bench: target '${_btgt}' already exists")
+  endif()
+  add_executable("${_btgt}" ${_benches})
+  target_link_libraries("${_btgt}" PRIVATE "${_tgt}" benchmark::benchmark)
+endfunction()
+
+# -----------------------------------------------------------------------------
 # module_deps_export_graph(<file>)
 #   Write the declared module graph as JSON: { "modules": [ { "module",
 #   "target", "dependencies": [...] }, ... ] }. Useful for CI / visualization.
@@ -1229,6 +1358,7 @@ function(module_deps_options module)
   set(_lopts "")
   set(_ldirs "")
   set(_std "")
+  set(_unity "")
   set(_mode "")
   foreach(_a IN LISTS ARGN)
     if(_a STREQUAL "INCLUDE_DIRS")
@@ -1237,7 +1367,8 @@ function(module_deps_options module)
         "fixed to its own inc/ plus its declared dependencies. Put generated headers under "
         "inc/ (or let the protobuf integration wire its gen dir) instead.")
     elseif(_a STREQUAL "DEFINITIONS" OR _a STREQUAL "COMPILE_OPTIONS"
-           OR _a STREQUAL "LINK_OPTIONS" OR _a STREQUAL "LINK_DIRS" OR _a STREQUAL "STANDARD")
+           OR _a STREQUAL "LINK_OPTIONS" OR _a STREQUAL "LINK_DIRS"
+           OR _a STREQUAL "STANDARD" OR _a STREQUAL "UNITY")
       set(_mode "${_a}")
     elseif(_mode STREQUAL "DEFINITIONS")
       list(APPEND _defs "${_a}")
@@ -1249,12 +1380,19 @@ function(module_deps_options module)
       list(APPEND _ldirs "${_a}")
     elseif(_mode STREQUAL "STANDARD")
       set(_std "${_a}")
+    elseif(_mode STREQUAL "UNITY")
+      set(_unity "${_a}")
     else()
       message(FATAL_ERROR
-        "module_deps_options: unexpected argument '${_a}'; expected DEFINITIONS/COMPILE_OPTIONS/LINK_OPTIONS/LINK_DIRS/STANDARD first")
+        "module_deps_options: unexpected argument '${_a}'; expected DEFINITIONS/COMPILE_OPTIONS/LINK_OPTIONS/LINK_DIRS/STANDARD/UNITY first")
     endif()
   endforeach()
 
+  if(_unity)
+    set_target_properties("${_tgt}" PROPERTIES UNITY_BUILD ON)
+    string(MAKE_C_IDENTIFIER "MD_UNITY_${_tgt}" _uid)
+    set_target_properties("${_tgt}" PROPERTIES UNITY_BUILD_UNIQUE_ID "${_uid}")
+  endif()
   if(_std)
     target_compile_features("${_tgt}" PRIVATE "cxx_std_${_std}")
   endif()

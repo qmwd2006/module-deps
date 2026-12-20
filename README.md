@@ -95,7 +95,8 @@ module_deps_options(code/tools/t1
   COMPILE_OPTIONS -Wall           # 编译选项，PRIVATE
   LINK_OPTIONS -Wl,--no-undefined # 链接选项，PUBLIC（最终链接可见）
   LINK_DIRS build/libs/t1         # 链接目录，PUBLIC 但仅含 BUILD_INTERFACE（不导出）
-  STANDARD 20)                    # C++ 标准（target_compile_features cxx_std_20）
+  STANDARD 20                     # C++ 标准（target_compile_features cxx_std_20）
+  UNITY ON)                       # CMake Unity build（按模块合并编译单元）
 ```
 
 支持 `$<CONFIG:...>` 生成器表达式，例如 `COMPILE_OPTIONS $<$<CONFIG:Debug>:-O0>`。
@@ -103,6 +104,37 @@ module_deps_options(code/tools/t1
 **头文件目录不可设置**：模块的 include 根固定为自身 `inc/` + 已声明依赖，这是非传递可见性的基础；传入 `INCLUDE_DIRS` 会配置期报错。generated 头请放到模块 `inc/`（protobuf 由集成自动处理 gen 目录）。纯头文件模块无编译单元，也会被拒绝。
 
 **C 模块**：模块含 `.c` 源时需项目启用 C 语言（`project(... LANGUAGES C CXX)` 或目录内 `enable_language(C)`）；否则 `module_deps()` 报清晰错误。`c_module` 用例验证 C 库被 C++ 模块消费。
+
+### 分层校验（可选）
+
+按「层前缀」约束依赖方向（底 → 顶），依赖只能指向同层或更低层：
+
+```cmake
+module_deps_layers(code/infra code/libs code/tools code/bin)   # 底 → 顶
+```
+
+- 层 = 模块路径匹配到的最长已声明前缀；模块必须落在某一层内。
+- 若声明了层，`A -> B` 要求 B 的层序 ≤ A 的层序，否则配置期报 `layer violation`。
+- 主工程已按 `infra → libs → tools → bin` 启用校验；`layer_ok` / `neg_layer` 用例覆盖。
+
+### 单测 / 基准 / 脚手架
+
+```cmake
+enable_testing()
+module_deps(tests/fixtures/gtest_mod)
+module_deps_test(tests/fixtures/gtest_mod)   # <module>/test/*.cpp + GTest::gtest_main，注册 ctest
+module_deps_bench(tests/fixtures/bench_mod)  # <module>/bench/*.cpp + benchmark::benchmark
+```
+
+- GTest / Google Benchmark 在首次使用时按需 `find_package`。
+- 脚手架：
+
+```bash
+./scripts/new_module.sh code/tools/mylib code/infra/i1
+./scripts/new_module.sh --exe code/bin/myapp code/infra/i1
+```
+
+脚本会创建 `inc/<name>/<name>.hpp` + `src/<name>.cpp`（`--exe` 则 `src/main.cpp`），并在 `module_deps_check()`/`module_deps_install()` 之前插入 `module_deps(...)` 声明。`new_module_script` 用例验证。
 
 ### Protobuf 支持
 
@@ -338,6 +370,12 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `graph_export` | 通过 | 依赖图 JSON 自洽；DOT/Mermaid 节点与边和 JSON 一致 |
 | `includes_export` | 通过 | 实际 include == 声明依赖，且与依赖图一致 |
 | `external_dep_install` | 通过 | 导出包 `find_dependency(Threads)` 自动生效 |
+| `layer_ok` | 通过 | 同层/向下依赖合法（`module_deps_layers`） |
+| `neg_layer` | 配置失败 | 向上层依赖被 `layer violation` 拒绝 |
+| `gtest_case` / `gtest_run` | 通过 | `module_deps_test` 生成 GTest 可执行并运行通过 |
+| `bench_case` | 通过 | `module_deps_bench` 生成 Google Benchmark 可执行 |
+| `unity_build` | 通过 | `module_deps_options(UNITY ON)` 实际启用 Unity 编译 |
+| `new_module_script` | 通过 | 脚本创建模块并在 `module_deps_check()` 前插入声明 |
 
 ## 目录结构
 
@@ -355,6 +393,7 @@ code/tools/t3/{inc,src}        # depends l1, l2, log
 code/bin/b1/src/main.cpp       # depends t1, t2
 code/bin/b2/src/main.cpp       # depends t3, l2, i1
 code/third_party/json/inc      # nlohmann/json 单头（header-only 模块）
+scripts/new_module.sh          # 模块脚手架
 tests/                         # 用例
 ```
 

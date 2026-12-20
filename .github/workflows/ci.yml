@@ -13,7 +13,7 @@ jobs:
       - name: Install toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake g++ ccache protobuf-compiler libprotobuf-dev
+          sudo apt-get install -y cmake g++ ccache protobuf-compiler libprotobuf-dev libgtest-dev libbenchmark-dev
 
       # Primary path: build.sh (strict headers ON by default).
       - name: Configure, build, test (strict)

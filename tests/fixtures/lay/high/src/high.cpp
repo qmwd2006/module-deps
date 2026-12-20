@@ -1,0 +1,1 @@
+int lay_high() { return 2; }

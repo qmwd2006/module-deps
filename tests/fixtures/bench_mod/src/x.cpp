@@ -1,0 +1,1 @@
+int bench_mod_fn() { return 0; }

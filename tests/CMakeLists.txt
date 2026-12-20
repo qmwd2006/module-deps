@@ -25,6 +25,9 @@ _add_case(positive_check             PASS "")
 _add_case(positive_check_strict      PASS "")
 _add_case(positive_external_link     PASS "")
 _add_case(positive_module_options    PASS "")
+_add_case(layer_ok                   PASS "")
+_add_case(gtest_case                 PASS "")
+_add_case(bench_case                 PASS "")
 _add_case(c_module                   PASS "")
 _add_case(std_standard               PASS "")
 _add_case(external_public            PASS "")
@@ -52,6 +55,12 @@ set_tests_properties(shared_run PROPERTIES
   DEPENDS shared
   PASS_REGULAR_EXPRESSION "10 11")
 
+add_test(NAME gtest_run
+  COMMAND ${CMAKE_BINARY_DIR}/testcases/gtest_case/tests_fixtures_gtest_mod_test)
+set_tests_properties(gtest_run PROPERTIES
+  DEPENDS gtest_case
+  PASS_REGULAR_EXPRESSION "PASSED")
+
 _add_case(external_private_fail    BUILD_FAIL "No such file")
 _add_case(neg_transitive_i1          BUILD_FAIL "No such file")
 _add_case(neg_transitive_t1          BUILD_FAIL "No such file")
@@ -69,6 +78,7 @@ _add_case(neg_public_includes_private CONFIG_FAIL "private header")
 _add_case(neg_auto_check             CONFIG_FAIL "not a declared dependency")
 _add_case(neg_c_language             CONFIG_FAIL "has C sources")
 _add_case(neg_proto_import_transitive BUILD_FAIL "No such file")
+_add_case(neg_layer                  CONFIG_FAIL "layer violation")
 
 add_test(NAME linkopts
   COMMAND ${CMAKE_COMMAND}
@@ -177,3 +187,16 @@ add_test(NAME computed_include
     -DBIN=${CMAKE_BINARY_DIR}/computed-include-build
     -DROOT=${CMAKE_SOURCE_DIR}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/computed_include_test.cmake)
+
+add_test(NAME unity_build
+  COMMAND ${CMAKE_COMMAND}
+    -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/cases/unity_build
+    -DBIN=${CMAKE_BINARY_DIR}/unity-build
+    -DROOT=${CMAKE_SOURCE_DIR}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/unity_test.cmake)
+
+add_test(NAME new_module_script
+  COMMAND ${CMAKE_COMMAND}
+    -DBIN=${CMAKE_BINARY_DIR}/new-module-test
+    -DROOT=${CMAKE_SOURCE_DIR}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/new_module_test.cmake)

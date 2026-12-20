@@ -1,0 +1,1 @@
+int unity_one() { return 1; }
