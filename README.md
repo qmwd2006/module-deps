@@ -329,6 +329,9 @@ ctest --test-dir build --output-on-failure
 ./build.sh --no-strict                  # 关闭 STRICT_PUBLIC_HEADERS 检查
 ./build.sh --no-ccache                  # 关闭 ccache（即使已安装）
 ./build.sh --ft                         # 只跑 ft/ 功能测试（ctest -L ft）
+./build.sh --arch aarch64 --variant release   # 构建 build/aarch64/release
+./build.sh --arch x86_64 --variant debug      # 构建 build/x86_64/debug
+./build.sh --preset aarch64-cross            # 交叉 preset
 ./build.sh --eclipse                    # 生成 Eclipse CDT 工程（默认 <repo>/.eclipse）
 ./build.sh --eclipse --eclipse-dir DIR  # 指定 Eclipse 工程目录
 ```
@@ -372,6 +375,7 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `json_vendored` | 通过 | vendored nlohmann 是真正单头文件（无 sibling include） |
 | `run_b2` | 运行 | `b2` 输出 `6 8 OK 13 5`（多层+菱形依赖） |
 | `ft`（i1_basic、t3_pipeline） | 运行 | `module_deps_ft` + GTest，4 个 TEST 通过（`ctest -L ft`） |
+| `arch_sources` | 通过 | `src/arch/<arch>` 只选择当前 `MODULE_DEPS_TARGET_ARCH`，不重复链接 |
 | `neg_transitive_i1` | 编译失败 | 只依赖 t2，却 include 间接依赖 i1 → `No such file`（两跳） |
 | `neg_transitive_t1` | 编译失败 | 只依赖 t2，却 include t2 的私有依赖 t1 → `No such file`（一跳） |
 | `neg_sibling_t2` | 编译失败 | 只依赖 t1，却 include 兄弟模块 t2 → `No such file` |
@@ -407,6 +411,21 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `new_module_script` | 通过 | 脚本创建模块并在 `module_deps_check()` 前插入声明 |
 | `eclipse_project` | 通过 | 从 `compile_commands.json` 生成 `.project/.cproject`，树形链接与 include/define 校验通过 |
 
+## 交叉编译与多变体
+
+- toolchain：`cmake/toolchains/{x86_64,aarch64}-linux-gnu.cmake`
+- variant：`cmake/variants/{release,debug,asan,tsan,coverage}.cmake`
+- 每个 `(arch, variant)` 使用独立 `build/<arch>/<variant>`；
+- `module_deps` 支持 `src/arch/<arch>/` 架构专用源码；
+- 交叉构建默认关闭 ft；可用 qemu 并 `--with-ft` 运行。
+
+```bash
+./build.sh --arch x86_64 --variant release
+./build.sh --arch aarch64 --variant release
+```
+
+详见 [docs/cross.md](docs/cross.md)。
+
 ## Eclipse 工程
 
 CMake 自带的 Eclipse 生成器以 build 目录为工程根且对 target 级 include 支持不完整。本项目改为由 `compile_commands.json` 生成：
@@ -440,7 +459,10 @@ code/third_party/json/inc      # nlohmann/json 单头（header-only 模块）
 scripts/new_module.sh          # 模块脚手架
 scripts/gen_eclipse.cmake      # Eclipse CDT 工程生成器
 cmake/eclipse/{project,cproject}.in  # Eclipse 工程模板
+cmake/toolchains/              # x86_64/aarch64 toolchains
+cmake/variants/                # release/debug/asan/tsan/coverage
 docs/eclipse.md                # Eclipse 使用说明
+docs/cross.md                  # 交叉编译/多变体说明
 ft/                            # 功能测试（module_deps_ft + GTest）
 tests/                         # 用例
 ```

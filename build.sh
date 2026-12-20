@@ -20,7 +20,11 @@ Usage: ./build.sh [options]
       --no-ccache       Disable ccache even if installed
       --no-test         Skip ctest
       --test-only       Run tests only (skip configure/build)
-      --ft              Run only functional tests (ctest -L functional)
+      --ft              Run only functional tests (ctest -L ft)
+      --arch ARCH       Target arch: x86_64 or aarch64
+      --variant VAR     Build variant: release|debug|asan|tsan|coverage
+      --preset NAME     Use an arch/variant preset name (e.g. aarch64-cross)
+      --with-ft         Keep functional tests enabled for a cross build
       --eclipse         Generate an Eclipse CDT project from compile_commands.json
       --eclipse-dir DIR Eclipse project directory (default: <repo>/.eclipse)
   -i, --install <DIR>   cmake --install into <DIR> after a successful build
@@ -28,7 +32,7 @@ Usage: ./build.sh [options]
 
 Environment overrides: BUILD_DIR, BUILD_TYPE, JOBS,
                        MODULE_DEPS_STRICT_HEADERS, MODULE_DEPS_USE_CCACHE,
-                       ECLIPSE_DIR
+                       MODULE_DEPS_ARCH, MODULE_DEPS_VARIANT, ECLIPSE_DIR
 EOF
 }
 
@@ -36,6 +40,10 @@ CLEAN=0
 RUN_TEST=1
 TEST_ONLY=0
 FT_ONLY=0
+WITH_FT=0
+ARCH="${MODULE_DEPS_ARCH:-}"
+VARIANT="${MODULE_DEPS_VARIANT:-}"
+PRESET=""
 ECLIPSE=0
 ECLIPSE_DIR="${ECLIPSE_DIR:-}"
 INSTALL_DIR=""
@@ -50,6 +58,10 @@ while [[ $# -gt 0 ]]; do
     --no-ccache)  CCACHE_OPT=OFF; shift ;;
     --test-only)  TEST_ONLY=1; shift ;;
     --ft)         FT_ONLY=1; shift ;;
+    --arch)       ARCH="${2:?--arch needs a value}"; shift 2 ;;
+    --variant)    VARIANT="${2:?--variant needs a value}"; shift 2 ;;
+    --preset)     PRESET="${2:?--preset needs a value}"; shift 2 ;;
+    --with-ft)    WITH_FT=1; shift ;;
     --eclipse)    ECLIPSE=1; shift ;;
     --eclipse-dir) ECLIPSE=1; ECLIPSE_DIR="${2:?--eclipse-dir needs a value}"; shift 2 ;;
     -i|--install) INSTALL_DIR="${2:?--install needs a directory}"; shift 2 ;;
@@ -58,18 +70,83 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ -n "${PRESET}" ]]; then
+  case "${PRESET}" in
+    x86_64-*|aarch64-*)
+      ARCH="${PRESET%%-*}"
+      VARIANT="${PRESET#*-}"
+      if [[ "${VARIANT}" == "cross" ]]; then
+        VARIANT="release"
+      fi
+      ;;
+    *) echo "build.sh: unsupported preset '${PRESET}'" >&2; exit 2 ;;
+  esac
+fi
+
+HOST_ARCH="$(uname -m)"
+case "${HOST_ARCH}" in
+  amd64|x86_64) HOST_ARCH="x86_64" ;;
+  arm64|aarch64) HOST_ARCH="aarch64" ;;
+esac
+if [[ -n "${ARCH}" ]]; then
+  VARIANT="${VARIANT:-release}"
+  BUILD_DIR="${ROOT}/build/${ARCH}/${VARIANT}"
+elif [[ -n "${VARIANT}" ]]; then
+  ARCH="${HOST_ARCH}"
+  BUILD_DIR="${ROOT}/build/${ARCH}/${VARIANT}"
+fi
+CROSS=0
+TOOLCHAIN=""
+if [[ -n "${ARCH}" && "${ARCH}" != "${HOST_ARCH}" ]]; then
+  CROSS=1
+  TOOLCHAIN="${ROOT}/cmake/toolchains/${ARCH}-linux-gnu.cmake"
+  if [[ ! -f "${TOOLCHAIN}" ]]; then
+    echo "build.sh: no toolchain for arch '${ARCH}': ${TOOLCHAIN}" >&2
+    exit 2
+  fi
+fi
+
 if [[ "${CLEAN}" == "1" ]]; then
   echo "==> Cleaning ${BUILD_DIR}"
   rm -rf "${BUILD_DIR}"
 fi
 
+case "${VARIANT}" in
+  debug) BUILD_TYPE="Debug" ;;
+  asan|tsan) BUILD_TYPE="RelWithDebInfo" ;;
+  coverage) BUILD_TYPE="Debug" ;;
+esac
+
+if [[ "${CROSS}" == "1" && "${WITH_FT}" != "1" ]]; then
+  echo "==> Cross build: functional tests disabled (use --with-ft + MODULE_DEPS_EMULATOR to run them)"
+  MODULE_DEPS_ENABLE_FT=OFF
+  RUN_TEST=0
+fi
+
 if [[ "${TEST_ONLY}" == "0" ]]; then
-  echo "==> Configure (build type: ${BUILD_TYPE}, strict headers: ${STRICT}, ccache: ${CCACHE_OPT})"
-  cmake -S "${ROOT}" -B "${BUILD_DIR}" \
-    -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
-    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-    -DMODULE_DEPS_STRICT_HEADERS="${STRICT}" \
+  _CMAKE_ARGS=(
+    -DCMAKE_BUILD_TYPE="${BUILD_TYPE}"
+    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+    -DMODULE_DEPS_STRICT_HEADERS="${STRICT}"
     -DMODULE_DEPS_USE_CCACHE="${CCACHE_OPT}"
+  )
+  if [[ -n "${ARCH}" ]]; then
+    _CMAKE_ARGS+=("-DMODULE_DEPS_TARGET_ARCH=${ARCH}")
+  fi
+  if [[ -n "${VARIANT}" ]]; then
+    _CMAKE_ARGS+=("-DMODULE_DEPS_VARIANT=${VARIANT}")
+  fi
+  if [[ "${MODULE_DEPS_ENABLE_FT:-}" == "OFF" ]]; then
+    _CMAKE_ARGS+=("-DMODULE_DEPS_ENABLE_FT=OFF")
+  fi
+  if [[ "${CROSS}" == "1" ]]; then
+    _CMAKE_ARGS+=("-DCMAKE_TOOLCHAIN_FILE=${TOOLCHAIN}")
+  fi
+  if [[ -n "${MODULE_DEPS_EMULATOR:-}" ]]; then
+    _CMAKE_ARGS+=("-DMODULE_DEPS_EMULATOR=${MODULE_DEPS_EMULATOR}")
+  fi
+  echo "==> Configure (arch: ${ARCH:-native}, variant: ${VARIANT:-default}, build type: ${BUILD_TYPE}, strict headers: ${STRICT}, ccache: ${CCACHE_OPT})"
+  cmake -S "${ROOT}" -B "${BUILD_DIR}" "${_CMAKE_ARGS[@]}"
   echo "==> Build (jobs: ${JOBS})"
   cmake --build "${BUILD_DIR}" -j "${JOBS}"
 fi

@@ -30,6 +30,37 @@ jobs:
           cmake --build --preset debug -j 2
           cmake --preset no-strict
 
+  # P4: compile the same code for x86_64 and aarch64 (build-only cross job).
+  arch-build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            cross_pkg: ""
+          - arch: aarch64
+            cross_pkg: g++-aarch64-linux-gnu
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ ccache ${{ matrix.cross_pkg }}
+
+      - name: Build ${{ matrix.arch }} / release
+        run: ./build.sh --clean --arch ${{ matrix.arch }} --variant release --no-test
+
+      - name: Verify ELF architecture
+        run: |
+          file "build/${{ matrix.arch }}/release/code_bin_b1"
+          if [ "${{ matrix.arch }}" = "x86_64" ]; then
+            file "build/${{ matrix.arch }}/release/code_bin_b1" | grep -q "x86-64"
+          else
+            file "build/${{ matrix.arch }}/release/code_bin_b1" | grep -q "ARM aarch64"
+          fi
+
   # V3: load the generated Eclipse CDT project with a real Eclipse install.
   eclipse-headless:
     runs-on: ubuntu-latest

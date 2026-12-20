@@ -1,0 +1,5 @@
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Debug CACHE STRING "" FORCE)
+endif()
+add_compile_options(-O0 -g --coverage)
+add_link_options(--coverage)
