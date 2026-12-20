@@ -344,6 +344,7 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `neg_proto_import_transitive` | 编译失败 | 只依赖 proto_ext 时 `base.pb.h` 不可见（生成头不传递） |
 | `json` | 编译通过 | 依赖 header-only 的 nlohmann/json 单头模块 |
 | `json_run` | 运行 | 输出 `{"hello":"world","n":42}` |
+| `json_vendored` | 通过 | vendored nlohmann 是真正单头文件（无 sibling include） |
 | `run_b2` | 运行 | `b2` 输出 `6 8 OK 13 5`（多层+菱形依赖） |
 | `neg_transitive_i1` | 编译失败 | 只依赖 t2，却 include 间接依赖 i1 → `No such file`（两跳） |
 | `neg_transitive_t1` | 编译失败 | 只依赖 t2，却 include t2 的私有依赖 t1 → `No such file`（一跳） |

@@ -200,3 +200,7 @@ add_test(NAME new_module_script
     -DBIN=${CMAKE_BINARY_DIR}/new-module-test
     -DROOT=${CMAKE_SOURCE_DIR}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/new_module_test.cmake)
+
+add_test(NAME json_vendored
+  COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/json_vendored_test.cmake)
