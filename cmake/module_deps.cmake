@@ -104,6 +104,13 @@ function(_module_deps_finalize)
   # Reject self-dependencies and cycles with a clear message.
   _module_deps_check_graph()
 
+  # Enforce the include visibility check by default: if the project did not call
+  # module_deps_check() explicitly, run the non-strict check now.
+  get_property(_checked GLOBAL PROPERTY MODULE_DEPS_CHECKED)
+  if(NOT _checked)
+    module_deps_check()
+  endif()
+
   foreach(_module IN LISTS _modules)
     _module_deps_target_name(_tgt "${_module}")
     if(NOT TARGET "${_tgt}")
@@ -476,13 +483,27 @@ function(_module_deps_scan_includes module strict_public out_edges out_violation
       endif()
 
       _module_deps_find_owner(_owner "${_resolved}")
-      if(_owner STREQUAL "" OR _owner STREQUAL "${module}")
+      if(_owner STREQUAL "")
+        continue()
+      endif()
+
+      string(FIND "${_file}" "${_dir}/inc/" _pubpos)
+      string(FIND "${_resolved}" "${_dir}/src/" _srcpos)
+
+      # strict: a public header must not pull in its own module's src/ headers
+      # (they are not shipped to consumers).
+      if(strict_public AND _pubpos EQUAL 0 AND _srcpos EQUAL 0)
+        list(APPEND _viol
+          "module '${module}' public header '${_file}' includes private header '${_hdr}' from its src/ (public headers must not include src/)")
+        continue()
+      endif()
+
+      if(_owner STREQUAL "${module}")
         continue()
       endif()
 
       list(APPEND _edges "${module}|${_owner}|${_hdr}|${_file}")
 
-      string(FIND "${_file}" "${_dir}/inc/" _pubpos)
       if(strict_public AND _pubpos EQUAL 0)
         list(APPEND _viol
           "module '${module}' public header '${_file}' includes '${_hdr}' -> module '${_owner}' (public headers must be self-contained)")
@@ -522,6 +543,7 @@ function(module_deps_check)
     string(REPLACE ";" "\n  - " _joined "${_errors}")
     message(FATAL_ERROR "module_deps_check failed:\n  - ${_joined}")
   endif()
+  set_property(GLOBAL PROPERTY MODULE_DEPS_CHECKED TRUE)
 endfunction()
 
 # -----------------------------------------------------------------------------
@@ -572,10 +594,20 @@ function(module_deps_install)
   endif()
 
   # Any module using protobuf exposes protobuf::libprotobuf in its exported
-  # interface, so downstream must find Protobuf too.
+  # interface, so downstream must find the SAME protobuf package we used.
   get_property(_needs_proto GLOBAL PROPERTY MODULE_DEPS_NEEDS_PROTOBUF)
   if(_needs_proto)
-    list(APPEND _find_deps "Protobuf")
+    get_property(_pbpkg GLOBAL PROPERTY MODULE_DEPS_PROTOBUF_PACKAGE)
+    if(NOT _pbpkg)
+      set(_pbpkg "Protobuf")
+    endif()
+    get_property(_pcfg GLOBAL PROPERTY MODULE_DEPS_PROTOBUF_PACKAGE_CONFIG)
+    if(_pcfg)
+      # Config package (e.g. lowercase 'protobuf') carries abseil deps.
+      list(APPEND _find_deps "${_pbpkg} CONFIG")
+    else()
+      list(APPEND _find_deps "${_pbpkg}")
+    endif()
   endif()
   if(_find_deps)
     list(REMOVE_DUPLICATES _find_deps)
@@ -747,7 +779,7 @@ endfunction()
 #     - DEFINITIONS     -> target_compile_definitions PRIVATE
 #     - COMPILE_OPTIONS -> target_compile_options PRIVATE
 #     - LINK_OPTIONS    -> target_link_options PUBLIC (so the final link sees them)
-#     - LINK_DIRS       -> target_link_directories PUBLIC (relative to source root)
+#     - LINK_DIRS       -> target_link_directories PUBLIC as $<BUILD_INTERFACE:> (relative to source root; not exported)
 #   Generator expressions ($<CONFIG:...>) are allowed in any option list.
 #
 #   IMPORTANT: include directories CANNOT be set here. A module's include roots
@@ -828,7 +860,13 @@ function(module_deps_options module)
   endif()
   if(_ldirs)
     _module_deps_abs_paths(_abs_ldirs ${_ldirs})
-    target_link_directories("${_tgt}" PUBLIC ${_abs_ldirs})
+    # BUILD_INTERFACE so absolute build paths never leak into an installed
+    # export (they are meaningless/relocatable-hostile downstream).
+    set(_bi_ldirs "")
+    foreach(_d IN LISTS _abs_ldirs)
+      list(APPEND _bi_ldirs "$<BUILD_INTERFACE:${_d}>")
+    endforeach()
+    target_link_directories("${_tgt}" PUBLIC ${_bi_ldirs})
   endif()
 endfunction()
 
@@ -929,12 +967,16 @@ function(_module_deps_enable_protobuf)
   set(_lib "")
   set(_protoc "")
   set(_incs "")
+  set(_pb_pkg "")
+  set(_pb_pkg_config FALSE)
 
   # Prefer protobuf's own CMake config: its protobuf::libprotobuf target carries
   # the abseil dependencies that modern protobuf requires at link time.
   find_package(protobuf CONFIG QUIET)
   if(TARGET protobuf::libprotobuf)
     set(_lib "protobuf::libprotobuf")
+    set(_pb_pkg "protobuf")
+    set(_pb_pkg_config TRUE)
     get_target_property(_incs protobuf::libprotobuf INTERFACE_INCLUDE_DIRECTORIES)
     if(TARGET protobuf::protoc)
       set(_protoc "protobuf::protoc")
@@ -944,6 +986,7 @@ function(_module_deps_enable_protobuf)
   # Fall back to the classic FindProtobuf module.
   if(NOT _lib)
     find_package(Protobuf REQUIRED)
+    set(_pb_pkg "Protobuf")
     set(_incs "${Protobuf_INCLUDE_DIRS}")
     if(TARGET protobuf::libprotobuf)
       set(_lib "protobuf::libprotobuf")
@@ -982,6 +1025,10 @@ function(_module_deps_enable_protobuf)
 
   set_property(GLOBAL PROPERTY MODULE_DEPS_PROTOC "${_protoc}")
   set_property(GLOBAL PROPERTY MODULE_DEPS_PROTOBUF_TARGET "${_lib}")
+  set_property(GLOBAL PROPERTY MODULE_DEPS_PROTOBUF_PACKAGE "${_pb_pkg}")
+  if(_pb_pkg_config)
+    set_property(GLOBAL PROPERTY MODULE_DEPS_PROTOBUF_PACKAGE_CONFIG TRUE)
+  endif()
   set_property(GLOBAL PROPERTY MODULE_DEPS_PROTOBUF_PROTO_PATHS "${_proto_paths}")
   set_property(GLOBAL PROPERTY MODULE_DEPS_PROTOBUF_ENABLED TRUE)
   set_property(GLOBAL PROPERTY MODULE_DEPS_NEEDS_PROTOBUF TRUE)

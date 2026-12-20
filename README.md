@@ -88,7 +88,7 @@ module_deps_options(code/tools/t1
   DEFINITIONS T1_FAST_PATH=1      # 宏，PRIVATE
   COMPILE_OPTIONS -Wall           # 编译选项，PRIVATE
   LINK_OPTIONS -Wl,--no-undefined # 链接选项，PUBLIC（最终链接可见）
-  LINK_DIRS build/libs/t1)        # 链接目录，PUBLIC（相对根目录解析）
+  LINK_DIRS build/libs/t1)        # 链接目录，PUBLIC 但仅含 BUILD_INTERFACE（不导出）
 ```
 
 支持 `$<CONFIG:...>` 生成器表达式，例如 `COMPILE_OPTIONS $<$<CONFIG:Debug>:-O0>`。
@@ -125,25 +125,17 @@ module_deps(code/tools/mytool code/third_party/json)     # 源码里 #include <n
 
 依赖它的模块在编译期获得该 `inc` 根；头文件依赖依旧不传递（消费者需自己声明依赖）。`json` 用例编译使用 `nlohmann::json` 的库与可执行文件，`json_run` 运行输出 `{"hello":"world","n":42}`。
 
-### 静态检查（可选，推荐）
+### 静态检查（默认强制）
 
-编译器只能挡住「头文件不在 include 路径」的情况；相对路径 `#include "../../other/inc/x.hpp"` 能绕过 include 路径隔离。`module_deps_check()` 在配置期扫描每个模块 `inc/`、`src/` 里的 `#include`，把它解析到具体文件，如果落到「自身或已声明依赖」之外的模块就报错：
+编译器只能挡住「头文件不在 include 路径」的情况；相对路径 `#include "../../other/inc/x.hpp"` 能绕过 include 路径隔离。`module_deps_check()` 在配置期扫描每个模块 `inc/`、`src/` 里的 `#include`，解析到具体文件，若落到「自身或已声明依赖」之外的模块就报错。
 
-```cmake
-module_deps(code/infra/i1)
-module_deps(code/tools/t1 code/infra/i1)
-module_deps(code/tools/t2 code/tools/t1)
-module_deps(code/bin/b1   code/tools/t1 code/tools/t2)
-module_deps_check()
-```
-
-系统/未知头文件会被忽略；`positive_check` 用例即对合法依赖图执行该检查。需要「公共头必须自包含」时传入 `STRICT_PUBLIC_HEADERS`：
+**默认强制**：即使不显式调用，`_module_deps_finalize` 也会自动执行一次（非严格版）；显式调用可指定严格模式。系统/未知头文件忽略。
 
 ```cmake
-module_deps_check(STRICT_PUBLIC_HEADERS)   # inc/ 下的头文件不得 include 任何其他模块（含已声明依赖）
+module_deps_check(STRICT_PUBLIC_HEADERS)   # inc/ 下的头不得 include 其他模块，也不得 include 自身 src/ 私有头
 ```
 
-> 本示例主工程**默认开启严格模式**：`option(MODULE_DEPS_STRICT_HEADERS ... ON)` → 配置期执行 `module_deps_check(STRICT_PUBLIC_HEADERS)`。`build.sh` 默认传 `ON`，可用 `--no-strict` 关闭；`neg_public_header_leak` 用例证明泄漏的公共头会被拒绝。
+> 本示例主工程**默认严格**：`option(MODULE_DEPS_STRICT_HEADERS ... ON)` → 执行 `module_deps_check(STRICT_PUBLIC_HEADERS)`；`build.sh` 默认 `ON`，`--no-strict` 关闭。`neg_public_header_leak`、`neg_public_includes_private`、`neg_auto_check` 分别验证「跨模块泄漏」「公共头引自身私有头」「未显式调用也自动检查」。
 
 ### 安装与导出
 
@@ -290,6 +282,10 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `neg_name_collision` | 配置失败 | 两个模块归一后 target 名冲突被拒绝 |
 | `neg_options_headeronly` | 配置失败 | 纯头文件模块设置编译选项被拒绝 |
 | `neg_options_include_dirs` | 配置失败 | `INCLUDE_DIRS` 被拒绝（include 根固定） |
+| `neg_public_includes_private` | 配置失败 | 公共头 include 自身 `src/` 私有头被拒绝（strict） |
+| `neg_auto_check` | 配置失败 | 未显式调用 `module_deps_check()` 也会在 finalize 自动检查 |
+| `proto_install` | 通过 | protobuf 包安装后由 `find_dependency(protobuf CONFIG)` 消费成功 |
+| `linkdirs_install` | 通过 | `LINK_DIRS` 不泄漏绝对路径进导出包 |
 | `install_export` | 通过 | 安装后 `find_package` 消费成功，且非传递隔离仍成立 |
 | `graph_export` | 通过 | 依赖图 JSON/DOT/Mermaid 结构与边正确（10 模块） |
 | `includes_export` | 通过 | 实际 include 边与声明依赖一致、无未声明/未使用 |
