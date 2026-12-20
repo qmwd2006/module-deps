@@ -2,6 +2,8 @@
 
 基于 CMake 的 C++ 模块依赖与头文件可见性管理。
 
+> 首次使用请看 **[docs/getting-started.md](docs/getting-started.md)**（最短上手路径）。本文是完整参考。
+
 ## 概念
 
 **模块** = 一个包含 `inc/`、`src/` 或 `proto/` 的目录：
