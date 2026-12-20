@@ -38,7 +38,7 @@ build/<arch>/coverage/coverage/
 
 ## 覆盖范围
 
-`--coverage` 生成**行覆盖率与分支覆盖率**，只运行能直接覆盖 `code/` 与 `ft/` 的测试：
+`--coverage` 生成**行覆盖率与分支覆盖率**。报告范围只包含 `code/`；`ft/` 测试仍会执行以覆盖 code 分支，但 ft 源码不计入报告。测试集：
 
 - `run_b1` / `run_b2`
 - `ctest -L ft`（GTest 功能测试）

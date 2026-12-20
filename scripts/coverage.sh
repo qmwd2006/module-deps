@@ -59,22 +59,18 @@ mkdir -p "${OUT}"
 echo "==> gcovr: ${BUILD_DIR} -> ${OUT}"
 gcovr --root "${ROOT}" \
   --filter "${ROOT}/code/.*" \
-  --filter "${ROOT}/ft/.*" \
   --exclude "${ROOT}/build/.*" \
   --txt > "${OUT}/coverage.txt"
 gcovr --root "${ROOT}" \
   --filter "${ROOT}/code/.*" \
-  --filter "${ROOT}/ft/.*" \
   --exclude "${ROOT}/build/.*" \
   --txt-metric branch > "${OUT}/coverage-branches.txt"
 gcovr --root "${ROOT}" \
   --filter "${ROOT}/code/.*" \
-  --filter "${ROOT}/ft/.*" \
   --exclude "${ROOT}/build/.*" \
   --xml-pretty -o "${OUT}/coverage.xml"
 gcovr --root "${ROOT}" \
   --filter "${ROOT}/code/.*" \
-  --filter "${ROOT}/ft/.*" \
   --exclude "${ROOT}/build/.*" \
   --html-details -o "${OUT}/index.html"
 
