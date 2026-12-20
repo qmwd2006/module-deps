@@ -28,7 +28,7 @@
 #
 #       module_deps_link(<module> [PUBLIC|PRIVATE|INTERFACE] <target> ...)  # external/imported targets
 #       module_deps_check([STRICT_PUBLIC_HEADERS])   # default-enforced; strict adds public-header rules
-#       module_deps_options(<module> [DEFINITIONS ...] [COMPILE_OPTIONS ...] [LINK_OPTIONS ...] [LINK_DIRS ...])
+#       module_deps_options(<module> [DEFINITIONS ...] [COMPILE_OPTIONS ...] [LINK_OPTIONS ...] [LINK_DIRS ...] [STANDARD <n>])
 #       module_deps_install([NAMESPACE <ns>] [PACKAGE <name>] [FIND_DEPENDENCIES <pkg>...])
 #       module_deps_export_graph(<file> [JSON|DOT|MERMAID] [NAMESPACE <ns>])
 #       module_deps_export_includes(<file> [NAMESPACE <ns>])   # declared vs actual include edges
@@ -276,6 +276,22 @@ function(module_deps module)
     if(_main_sources)
       set(_is_exe TRUE)
     endif()
+  endif()
+
+  # C sources require the C language. It cannot be enabled from inside a
+  # function, so give a clear error if the project did not enable C.
+  if(_sources)
+    foreach(_s IN LISTS _sources)
+      if(_s MATCHES "\\.c$")
+        if(NOT CMAKE_C_COMPILER_LOADED)
+          message(FATAL_ERROR
+            "module_deps: module '${module}' has C sources but the C language is not "
+            "enabled; add C to project(... LANGUAGES C CXX) or call enable_language(C) "
+            "in this directory before module_deps().")
+        endif()
+        break()
+      endif()
+    endforeach()
   endif()
 
   # Protobuf: *.proto under <module>/proto are generated with protoc, compiled
@@ -958,6 +974,7 @@ function(module_deps_options module)
   set(_opts "")
   set(_lopts "")
   set(_ldirs "")
+  set(_std "")
   set(_mode "")
   foreach(_a IN LISTS ARGN)
     if(_a STREQUAL "INCLUDE_DIRS")
@@ -966,7 +983,7 @@ function(module_deps_options module)
         "fixed to its own inc/ plus its declared dependencies. Put generated headers under "
         "inc/ (or let the protobuf integration wire its gen dir) instead.")
     elseif(_a STREQUAL "DEFINITIONS" OR _a STREQUAL "COMPILE_OPTIONS"
-           OR _a STREQUAL "LINK_OPTIONS" OR _a STREQUAL "LINK_DIRS")
+           OR _a STREQUAL "LINK_OPTIONS" OR _a STREQUAL "LINK_DIRS" OR _a STREQUAL "STANDARD")
       set(_mode "${_a}")
     elseif(_mode STREQUAL "DEFINITIONS")
       list(APPEND _defs "${_a}")
@@ -976,12 +993,17 @@ function(module_deps_options module)
       list(APPEND _lopts "${_a}")
     elseif(_mode STREQUAL "LINK_DIRS")
       list(APPEND _ldirs "${_a}")
+    elseif(_mode STREQUAL "STANDARD")
+      set(_std "${_a}")
     else()
       message(FATAL_ERROR
-        "module_deps_options: unexpected argument '${_a}'; expected DEFINITIONS/COMPILE_OPTIONS/LINK_OPTIONS/LINK_DIRS first")
+        "module_deps_options: unexpected argument '${_a}'; expected DEFINITIONS/COMPILE_OPTIONS/LINK_OPTIONS/LINK_DIRS/STANDARD first")
     endif()
   endforeach()
 
+  if(_std)
+    target_compile_features("${_tgt}" PRIVATE "cxx_std_${_std}")
+  endif()
   if(_defs)
     target_compile_definitions("${_tgt}" PRIVATE ${_defs})
   endif()

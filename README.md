@@ -94,12 +94,15 @@ module_deps_options(code/tools/t1
   DEFINITIONS T1_FAST_PATH=1      # 宏，PRIVATE
   COMPILE_OPTIONS -Wall           # 编译选项，PRIVATE
   LINK_OPTIONS -Wl,--no-undefined # 链接选项，PUBLIC（最终链接可见）
-  LINK_DIRS build/libs/t1)        # 链接目录，PUBLIC 但仅含 BUILD_INTERFACE（不导出）
+  LINK_DIRS build/libs/t1         # 链接目录，PUBLIC 但仅含 BUILD_INTERFACE（不导出）
+  STANDARD 20)                    # C++ 标准（target_compile_features cxx_std_20）
 ```
 
 支持 `$<CONFIG:...>` 生成器表达式，例如 `COMPILE_OPTIONS $<$<CONFIG:Debug>:-O0>`。
 
 **头文件目录不可设置**：模块的 include 根固定为自身 `inc/` + 已声明依赖，这是非传递可见性的基础；传入 `INCLUDE_DIRS` 会配置期报错。generated 头请放到模块 `inc/`（protobuf 由集成自动处理 gen 目录）。纯头文件模块无编译单元，也会被拒绝。
+
+**C 模块**：模块含 `.c` 源时需项目启用 C 语言（`project(... LANGUAGES C CXX)` 或目录内 `enable_language(C)`）；否则 `module_deps()` 报清晰错误。`c_module` 用例验证 C 库被 C++ 模块消费。
 
 ### Protobuf 支持
 
@@ -294,6 +297,8 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `external_private_fail` | 编译失败 | 外部依赖 PRIVATE 时，消费者编译不过（不传播） |
 | `shared` / `shared_run` | 通过 | `BUILD_SHARED_LIBS=ON` 构建共享库并运行 `10 11` |
 | `positive_module_options` | 编译通过 | `module_deps_options` 的 `DEFINITIONS` 生效 |
+| `c_module` | 编译通过 | `.c` 模块（启用 C）被 C++ 模块消费 |
+| `std_standard` | 编译通过 | `STANDARD 20` 让模块用 C++20（项目默认 17） |
 | `linkopts` | 通过 | `LINK_OPTIONS` 进入链接命令且可运行 |
 | `protobuf` | 编译通过 | `proto/` 代码生成、公共头暴露、可执行程序链接运行（9） |
 | `json` | 编译通过 | 依赖 header-only 的 nlohmann/json 单头模块 |
@@ -311,6 +316,7 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `neg_name_collision` | 配置失败 | 两个模块归一后 target 名冲突被拒绝 |
 | `neg_options_headeronly` | 配置失败 | 纯头文件模块设置编译选项被拒绝 |
 | `neg_options_include_dirs` | 配置失败 | `INCLUDE_DIRS` 被拒绝（include 根固定） |
+| `neg_c_language` | 配置失败 | 有 `.c` 但未启用 C 语言时清晰报错 |
 | `neg_public_includes_private` | 配置失败 | 公共头 include 自身 `src/` 私有头被拒绝（strict） |
 | `neg_auto_check` | 配置失败 | 未显式调用 `module_deps_check()` 也会在 finalize 自动检查 |
 | `proto_install` | 通过 | protobuf 包安装后由 `find_dependency(protobuf CONFIG)` 消费成功 |

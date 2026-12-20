@@ -25,6 +25,8 @@ _add_case(positive_check             PASS "")
 _add_case(positive_check_strict      PASS "")
 _add_case(positive_external_link     PASS "")
 _add_case(positive_module_options    PASS "")
+_add_case(c_module                   PASS "")
+_add_case(std_standard               PASS "")
 _add_case(external_public            PASS "")
 _add_case(shared                     PASS "")
 _add_case(protobuf                   PASS "")
@@ -58,6 +60,7 @@ _add_case(neg_options_headeronly     CONFIG_FAIL "header-only module")
 _add_case(neg_options_include_dirs   CONFIG_FAIL "INCLUDE_DIRS is not allowed")
 _add_case(neg_public_includes_private CONFIG_FAIL "private header")
 _add_case(neg_auto_check             CONFIG_FAIL "not a declared dependency")
+_add_case(neg_c_language             CONFIG_FAIL "has C sources")
 
 add_test(NAME linkopts
   COMMAND ${CMAKE_COMMAND}
