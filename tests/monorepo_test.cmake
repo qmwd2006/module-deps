@@ -49,6 +49,37 @@ foreach(_pkg alpha_pkg beta_pkg)
   endif()
 endforeach()
 
+# Each package is consumed independently via find_package.
+foreach(_c consumer_alpha consumer_beta)
+  set(_csrc "${SRC}/${_c}")
+  set(_cbin "${BUILD_DIR}/${_c}-build")
+  execute_process(COMMAND ${CMAKE_COMMAND} -S "${_csrc}" -B "${_cbin}" "-DCMAKE_PREFIX_PATH=${PREFIX}"
+    RESULT_VARIABLE _cr0 OUTPUT_VARIABLE _co0 ERROR_VARIABLE _ce0)
+  if(NOT _cr0 EQUAL 0)
+    message(FATAL_ERROR "${_c} configure failed:\n${_co0}\n${_ce0}")
+  endif()
+  execute_process(COMMAND ${CMAKE_COMMAND} --build "${_cbin}"
+    RESULT_VARIABLE _cr1 OUTPUT_VARIABLE _co1 ERROR_VARIABLE _ce1)
+  if(NOT _cr1 EQUAL 0)
+    message(FATAL_ERROR "${_c} build failed:\n${_co1}\n${_ce1}")
+  endif()
+  execute_process(COMMAND "${_cbin}/${_c}"
+    RESULT_VARIABLE _cr2 OUTPUT_VARIABLE _co2 ERROR_VARIABLE _ce2)
+  if(NOT _cr2 EQUAL 0)
+    message(FATAL_ERROR "${_c} run failed:\n${_co2}\n${_ce2}")
+  endif()
+  string(STRIP "${_co2}" _co2)
+  if(_c STREQUAL "consumer_alpha")
+    set(_want "1")
+  else()
+    set(_want "2")
+  endif()
+  if(NOT _co2 STREQUAL _want)
+    message(FATAL_ERROR "${_c} output '${_co2}', expected '${_want}'")
+  endif()
+endforeach()
+message(STATUS "OK: both monorepo packages consumed independently")
+
 message(STATUS "OK: monorepo namespaces isolated (alpha:1, beta:2; separate packages)")
 
 # Combined graph export (no NAMESPACE) must include both namespaces.

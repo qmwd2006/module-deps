@@ -328,7 +328,7 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `proto_install` | 通过 | protobuf 包安装后由 `find_dependency(protobuf CONFIG)` 消费成功 |
 | `proto_import_install` | 通过 | 跨模块 proto import 的包安装后消费成功（输出 6；消费者链接两个模块） |
 | `linkdirs_install` | 通过 | `LINK_DIRS` 不泄漏绝对路径进导出包 |
-| `monorepo` | 通过 | 两组件同名模块在各自命名空间共存、独立构建/安装；合并依赖图与 include 报告包含两个命名空间 |
+| `monorepo` | 通过 | 两组件同名模块各自命名空间共存、独立构建/安装，并由独立消费者 `find_package` 使用；合并依赖图与 include 报告包含两命名空间 |
 | `unit_helpers` | 通过 | `_module_deps_plain_target`/`_module_deps_target_lookup`/`_module_deps_ns_key` 单元校验 |
 | `scan_cache` | 通过 | 第二次 configure 命中 include 扫描缓存（hits > 0） |
 | `scan_cache_prune` | 通过 | 删除文件后其缓存条目在下次 configure 被清理 |
