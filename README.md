@@ -207,10 +207,10 @@ module_deps_install(PACKAGE alpha_pkg NAMESPACE alpha)
 module_deps_export_graph("${CMAKE_BINARY_DIR}/graph.json")            # 默认 JSON
 module_deps_export_graph("${CMAKE_BINARY_DIR}/graph.dot" DOT)        # Graphviz
 module_deps_export_graph("${CMAKE_BINARY_DIR}/graph.mmd" MERMAID)    # Mermaid
-# 多命名空间时用 NAMESPACE <ns> 只导出单个组件
+# NAMESPACE <ns> 只导出单个组件；不传且存在多个命名空间时合并导出
 ```
 
-三种格式都基于同一依赖图：JSON 供 CI/工具，DOT/Mermaid 供文档可视化；`graph_export` 用例校验三者结构。
+三种格式都基于同一依赖图：JSON 供 CI/工具，DOT/Mermaid 供文档可视化；`graph_export` 用例校验三者结构。多个命名空间且不传 `NAMESPACE` 时合并导出，JSON 每条含 `"namespace"` 字段，DOT/Mermaid 用 `ns::module` 标签区分。
 
 审计「声明依赖 vs 实际 include」：
 
@@ -325,7 +325,8 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `neg_auto_check` | 配置失败 | 未显式调用 `module_deps_check()` 也会在 finalize 自动检查 |
 | `proto_install` | 通过 | protobuf 包安装后由 `find_dependency(protobuf CONFIG)` 消费成功 |
 | `linkdirs_install` | 通过 | `LINK_DIRS` 不泄漏绝对路径进导出包 |
-| `monorepo` | 通过 | 两组件同名模块在各自命名空间共存、独立构建/安装 |
+| `monorepo` | 通过 | 两组件同名模块在各自命名空间共存、独立构建/安装；合并依赖图包含两个命名空间 |
+| `unit_helpers` | 通过 | `_module_deps_target_name`/`_module_deps_ns_key` 单元校验 |
 | `install_export` | 通过 | 安装后 `find_package` 消费成功，且非传递隔离仍成立 |
 | `graph_export` | 通过 | 依赖图 JSON/DOT/Mermaid 结构与边正确（10 模块） |
 | `includes_export` | 通过 | 实际 include 边与声明依赖一致、无未声明/未使用 |

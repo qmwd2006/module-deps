@@ -132,3 +132,7 @@ add_test(NAME monorepo
     -DPREFIX=${CMAKE_BINARY_DIR}/monorepo-prefix
     -DROOT=${CMAKE_SOURCE_DIR}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/monorepo_test.cmake)
+
+add_test(NAME unit_helpers
+  COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/unit_helpers.cmake)
