@@ -4,7 +4,7 @@ if(NOT DEFINED MODULE_DEPS_REPO_ROOT)
   message(FATAL_ERROR "MODULE_DEPS_REPO_ROOT is required")
 endif()
 set(CMAKE_CXX_STANDARD 17)
-set(MODULE_DEPS_SOURCE_ROOT "${MODULE_DEPS_REPO_ROOT}" CACHE PATH "" FORCE)
+set(MODULE_DEPS_SOURCE_ROOT "${MODULE_DEPS_REPO_ROOT}/examples/simple1" CACHE PATH "" FORCE)
 include("${MODULE_DEPS_REPO_ROOT}/cmake/module_deps.cmake")
 
 module_deps(code/infra/i1)
@@ -12,4 +12,4 @@ module_deps(code/tools/t1 code/infra/i1)
 module_deps(code/tools/t2 code/tools/t1)
 # Fixture depends on t2 only; t1 is t2's private dep -> t1 header must be
 # invisible -> must FAIL to build.
-module_deps(tests/fixtures/uses_t1_from_t2 code/tools/t2)
+module_deps(${MODULE_DEPS_REPO_ROOT}/tests/fixtures/uses_t1_from_t2 code/tools/t2)

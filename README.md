@@ -1,6 +1,6 @@
 # module-deps
 
-基于 CMake 的 C++ 模块依赖与头文件可见性管理。
+基于 CMake 的 C++ 模块依赖与头文件可见性管理。可复用核心在仓库根；示例在 `examples/simple1`（后续 `examples/simple2`）。
 
 > 首次使用请看 **[docs/getting-started.md](docs/getting-started.md)**（最短上手路径）。本文是完整参考。
 
@@ -132,8 +132,8 @@ module_deps_bench(tests/fixtures/bench_mod)  # <module>/bench/*.cpp + benchmark:
 - 脚手架：
 
 ```bash
-./scripts/new_module.sh code/tools/mylib code/infra/i1
-./scripts/new_module.sh --exe code/bin/myapp code/infra/i1
+./scripts/new_module.sh --root examples/simple1 code/tools/mylib code/infra/i1
+./scripts/new_module.sh --root examples/simple1 --exe code/bin/myapp code/infra/i1
 ```
 
 脚本会创建 `inc/<name>/<name>.hpp` + `src/<name>.cpp`（`--exe` 则 `src/main.cpp`），并在 `module_deps_check()`/`module_deps_install()` 之前插入 `module_deps(...)` 声明。`new_module_script` 用例验证。
@@ -316,22 +316,24 @@ module_deps_export_includes("${CMAKE_BINARY_DIR}/module-includes.json")
 ```bash
 cmake -S . -B build
 cmake --build build -j
-./build/code_bin_b1        # 输出: 10 11
+./build/simple1/<arch>/release/code_bin_b1   # 输出: 10 11
 ctest --test-dir build --output-on-failure
 ```
 
 或直接用脚本：
 
 ```bash
-./build.sh                              # configure + build + ctest（默认严格头检查 + ccache）
+./build.sh                              # 构建 examples/simple1（独立示例）
+./build.sh --framework-tests            # 构建并运行 65 个框架回归用例
 ./build.sh --clean -i /tmp/prefix       # 清理后构建测试，再安装到 /tmp/prefix
 ./build.sh --test-only                  # 仅跑测试
 ./build.sh --no-strict                  # 关闭 STRICT_PUBLIC_HEADERS 检查
 ./build.sh --no-ccache                  # 关闭 ccache（即使已安装）
 ./build.sh --ft                         # 只跑 ft/ 功能测试（ctest -L ft）
+./build.sh --example simple1            # 指定独立示例（默认 simple1）
 ./build.sh --coverage                   # coverage 变体 + gcovr 报告
-./build.sh --arch aarch64 --variant release   # 构建 build/aarch64/release
-./build.sh --arch x86_64 --variant debug      # 构建 build/x86_64/debug
+./build.sh --arch aarch64 --variant release   # 构建 build/simple1/aarch64/release
+./build.sh --arch x86_64 --variant debug      # 构建 build/simple1/x86_64/debug
 ./build.sh --preset aarch64-cross            # 交叉 preset
 ./build.sh --eclipse                    # 生成 Eclipse CDT 工程（默认 <repo>/.eclipse）
 ./build.sh --eclipse --eclipse-dir DIR  # 指定 Eclipse 工程目录
@@ -416,16 +418,36 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 
 ```bash
 ./build.sh --coverage
-# 输出 build/<arch>/coverage/coverage/{coverage.txt,coverage-branches.txt,coverage.xml,index.html}
+# 输出 build/simple1/<arch>/coverage/coverage/{coverage.txt,coverage-branches.txt,coverage.xml,index.html}
 ```
 
 覆盖率报告范围是 `code/`（行 + 分支）；`ft/` 仅作为测试执行者，不计入报告（运行 `run_b1`、`run_b2` 和 `ctest -L ft`）；完整集成测试仍用普通 `./build.sh --clean`。需要 `gcovr`。详见 [docs/coverage.md](docs/coverage.md)。
+
+## 作为库使用（独立项目集成）
+
+仓库根是可安装的 `module_deps` CMake 包；`examples/` 只是独立示例。
+
+```bash
+cmake -S . -B build/package -DMODULE_DEPS_BUILD_TESTS=OFF
+cmake --install build/package --prefix /opt/module-deps
+```
+
+使用者项目：
+
+```cmake
+find_package(module_deps 1.2 CONFIG REQUIRED)
+list(APPEND CMAKE_MODULE_PATH "${MODULE_DEPS_CMAKE_DIR}")
+include(module_deps)
+```
+
+源码树方式：`list(APPEND CMAKE_MODULE_PATH "/path/to/module-deps/cmake")` + `include(module_deps)`。
+详见 [docs/using-as-library.md](docs/using-as-library.md)。
 
 ## 交叉编译与多变体
 
 - toolchain：`cmake/toolchains/{x86_64,aarch64}-linux-gnu.cmake`
 - variant：`cmake/variants/{release,debug,asan,tsan,coverage}.cmake`
-- 每个 `(arch, variant)` 使用独立 `build/<arch>/<variant>`；
+- 每个 `(arch, variant)` 使用独立 `build/simple1/<arch>/<variant>`；
 - `module_deps` 支持 `src/arch/<arch>/` 架构专用源码；
 - 交叉构建默认关闭 ft；可用 qemu 并 `--with-ft` 运行。
 
@@ -445,7 +467,7 @@ CMake 自带的 Eclipse 生成器以 build 目录为工程根且对 target 级 i
 ./build.sh --eclipse --eclipse-dir DIR    # 指定工程文件目录
 ```
 
-- 工程用 linked resources 镜像源码树（`code/`、`tests/`、`cmake/` …）；
+- 工程用 linked resources 镜像示例源码树（`examples/simple1/code/`、`ft/` …）；
 - include/define/std 全部来自真实编译命令，含模块 `inc/`、protobuf gen 目录与编译器内置宏；
 - 生成器：`scripts/gen_eclipse.cmake`（模板 `cmake/eclipse/*.in`）；
 - 详见 [docs/eclipse.md](docs/eclipse.md)。
@@ -453,29 +475,31 @@ CMake 自带的 Eclipse 生成器以 build 目录为工程根且对 target 级 i
 ## 目录结构
 
 ```
-cmake/module_deps.cmake        # 核心函数
-CMakeLists.txt                 # 示例依赖图（10 个模块）
-code/infra/i1/{inc,src}        # 基础数学
-code/infra/i2/{inc,src}        # 字符串
-code/infra/log/{inc,src}       # depends i2
-code/tools/t1/{inc,src}        # depends i1
-code/tools/t2/{inc,src}        # depends t1
-code/libs/l1/{inc,src}         # depends i1
-code/libs/l2/{inc,src}         # depends i1, l1（菱形）
-code/tools/t3/{inc,src}        # depends l1, l2, log
-code/bin/b1/src/main.cpp       # depends t1, t2
-code/bin/b2/src/main.cpp       # depends t3, l2, i1
-code/third_party/json/inc      # nlohmann/json 单头（header-only 模块）
-scripts/new_module.sh          # 模块脚手架
-scripts/gen_eclipse.cmake      # Eclipse CDT 工程生成器
-cmake/eclipse/{project,cproject}.in  # Eclipse 工程模板
-cmake/toolchains/              # x86_64/aarch64 toolchains
-cmake/variants/                # release/debug/asan/tsan/coverage
-docs/eclipse.md                # Eclipse 使用说明
-docs/cross.md                  # 交叉编译/多变体说明
-docs/coverage.md               # 覆盖率说明
-ft/                            # 功能测试（module_deps_ft + GTest）
-tests/                         # 用例
+CMakeLists.txt                 # 框架测试 harness（不参与示例构建）
+build.sh                       # 通用构建脚本（--example/--framework-tests）
+cmake/module_deps.cmake        # 可复用核心函数
+cmake/toolchains/              # x86_64/aarch64 toolchains（可复用）
+cmake/variants/                # release/debug/asan/tsan/coverage（可复用）
+cmake/eclipse/{project,cproject}.in  # Eclipse 模板（可复用）
+scripts/                       # new_module / gen_eclipse / verify_eclipse / coverage
+tests/                         # module_deps 框架回归用例（可复用）
+examples/
+└── simple1/
+    ├── CMakeLists.txt         # 示例依赖图（10 个模块）
+    ├── code/
+    │   ├── infra/i1/{inc,src} # 基础数学
+    │   ├── infra/i2/{inc,src} # 字符串
+    │   ├── infra/log/{inc,src}# depends i2
+    │   ├── tools/t1/{inc,src} # depends i1
+    │   ├── tools/t2/{inc,src} # depends t1
+    │   ├── libs/l1/{inc,src}  # depends i1
+    │   ├── libs/l2/{inc,src}  # depends i1,l1
+    │   ├── tools/t3/{inc,src} # depends l1,l2,log
+    │   ├── bin/b1/src/main.cpp
+    │   ├── bin/b2/src/main.cpp
+    │   └── third_party/json/inc
+    └── ft/                    # 功能测试（module_deps_ft + GTest）
+# examples/simple2/            # 后续示例
 ```
 
 ## 配置项

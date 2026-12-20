@@ -1,11 +1,11 @@
-# 功能测试（ft/）
+# 功能测试（examples/simple1/ft/）
 
-`ft/` 存放跨模块/端到端功能测试，使用 GoogleTest，并由 `module_deps_ft()` 作为 module 组织。
+`examples/simple1/ft/` 存放跨模块/端到端功能测试，使用 GoogleTest，并由 `module_deps_ft()` 作为 module 组织。
 
 ## 目录约定
 
 ```text
-ft/
+examples/simple1/ft/
 ├── CMakeLists.txt
 ├── infra/
 │   └── i1_basic/

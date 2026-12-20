@@ -3,7 +3,7 @@
 一个 CMake build tree 只能使用一个工具链；每个 `(arch, variant)` 使用独立目录：
 
 ```text
-build/
+build/simple1/
 ├── x86_64/{release,debug,asan}
 └── aarch64/{release,debug,asan}
 ```
@@ -99,8 +99,8 @@ MODULE_DEPS_EMULATOR="qemu-aarch64;-L;/usr/aarch64-linux-gnu" \
 ## 验证
 
 ```bash
-file build/x86_64/release/code_bin_b1   # x86-64
-file build/aarch64/release/code_bin_b1  # ARM aarch64
+file build/simple1/x86_64/release/code_bin_b1   # x86-64
+file build/simple1/aarch64/release/code_bin_b1  # ARM aarch64
 ```
 
 CI 中的 `arch-build` 矩阵分别构建 `x86_64` 与 `aarch64`，并用 `file` 校验 ELF 架构。

@@ -1,0 +1,14 @@
+@PACKAGE_INIT@
+
+set(MODULE_DEPS_CMAKE_DIR     "${PACKAGE_PREFIX_DIR}/share/module_deps/cmake")
+set(MODULE_DEPS_TOOLCHAIN_DIR "${MODULE_DEPS_CMAKE_DIR}/toolchains")
+set(MODULE_DEPS_VARIANT_DIR   "${MODULE_DEPS_CMAKE_DIR}/variants")
+set(MODULE_DEPS_SCRIPT_DIR    "${PACKAGE_PREFIX_DIR}/share/module_deps/scripts")
+set(MODULE_DEPS_TEMPLATE_DIR  "${MODULE_DEPS_CMAKE_DIR}/eclipse")
+set(MODULE_DEPS_VERSION       "@PROJECT_VERSION@")
+
+# The module itself is include()d explicitly after adding the directory to
+# CMAKE_MODULE_PATH, e.g.:
+#   list(APPEND CMAKE_MODULE_PATH "${MODULE_DEPS_CMAKE_DIR}")
+#   include(module_deps)
+check_required_components(module_deps)

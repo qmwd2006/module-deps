@@ -16,7 +16,7 @@
 ```bash
 scripts/coverage.sh                 # 构建 + 测试 + 报告
 scripts/coverage.sh --no-build \
-  --build-dir build/x86_64/coverage # 已有 coverage 构建时只出报告
+  --build-dir build/simple1/x86_64/coverage # 已有 coverage 构建时只出报告
 ```
 
 依赖：
@@ -29,7 +29,7 @@ sudo apt install gcovr # Debian/Ubuntu
 输出：
 
 ```text
-build/<arch>/coverage/coverage/
+build/simple1/<arch>/coverage/coverage/
 ├── coverage.txt           # 行覆盖率文本汇总
 ├── coverage-branches.txt  # 分支覆盖率文本汇总
 ├── coverage.xml           # Cobertura XML（含 line-rate / branch-rate）
@@ -50,5 +50,5 @@ build/<arch>/coverage/coverage/
 `.github/workflows/ci.yml` 的 `coverage` job 会：
 
 1. `./build.sh --clean --coverage`
-2. `scripts/coverage.sh --no-build --build-dir build/x86_64/coverage`
+2. `scripts/coverage.sh --no-build --build-dir build/simple1/x86_64/coverage`
 3. 上传 `coverage-report` artifact（`coverage.txt` / `coverage.xml` / `index.html`）

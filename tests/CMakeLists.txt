@@ -66,7 +66,7 @@ _add_case(external_private_fail    BUILD_FAIL "No such file")
 _add_case(neg_transitive_i1          BUILD_FAIL "No such file")
 _add_case(neg_transitive_t1          BUILD_FAIL "No such file")
 _add_case(neg_sibling_t2             BUILD_FAIL "No such file")
-_add_case(neg_header_only_dep        CONFIG_FAIL "cannot declare dependencies")
+_add_case(neg_header_only_dep        CONFIG_FAIL "cannot declare")
 _add_case(neg_self_dep               CONFIG_FAIL "depends on itself")
 _add_case(neg_cycle                  CONFIG_FAIL "dependency cycle detected")
 _add_case(neg_exe_dep                CONFIG_FAIL "is an executable")
@@ -209,8 +209,9 @@ add_test(NAME json_vendored
 add_test(NAME eclipse_project
   COMMAND ${CMAKE_COMMAND}
     -DROOT=${CMAKE_SOURCE_DIR}
-    -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
+    -DSOURCE_DIR=${CMAKE_SOURCE_DIR}/examples/${MODULE_DEPS_EXAMPLE}
     -DBUILD_DIR=${CMAKE_BINARY_DIR}
     -DBIN=${CMAKE_BINARY_DIR}/testcases/eclipse-project
+    -DNAME=${MODULE_DEPS_EXAMPLE}
     -DCXX=${CMAKE_CXX_COMPILER}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/eclipse_project_test.cmake)

@@ -20,7 +20,7 @@ CMake 自带的 `Eclipse CDT4` 生成器以 build 目录为工程根，且对 ta
 
 ```bash
 cmake -DSOURCE_DIR="$PWD" -DBUILD_DIR="$PWD/build" \
-      -DPROJECT_DIR="$PWD/.eclipse" -DNAME=module-deps \
+      -DPROJECT_DIR="$PWD/.eclipse" -DSOURCE_DIR="$PWD/examples/simple1" -DNAME=simple1 \
       -P scripts/gen_eclipse.cmake
 ```
 
@@ -42,8 +42,8 @@ cmake --preset eclipse && cmake --build --preset eclipse -j
 
 工程内目录以工程所在目录为根：
 
-- 默认 `.eclipse` 在仓库内：每个顶层目录/文件生成一个 linked resource，`code/`、`tests/`、`cmake/` 等与源码根同名同层级；
-- 若 `--eclipse-dir` 指向源码根（`.`），不建 linked resource，工程根就是仓库根，层级完全一致；
+- 默认源根是 `examples/simple1`：每个顶层目录/文件生成 linked resource（`code/`、`ft/`、`CMakeLists.txt`）；
+- 若 `--eclipse-dir` 指向示例源码根，不建 linked resource，工程根就是示例根；
 - 若指向源码树外，使用绝对路径 link，层级仍镜像但不可整体搬移。
 
 include/define 来自 `compile_commands.json`，包括：
@@ -62,7 +62,7 @@ include/define 来自 `compile_commands.json`，包括：
 导入后：
 
 - Project Explorer 根下是 `code/`、`tests/`、`cmake/` 等，与源码树一致；
-- 在 `b1/src/main.cpp` 中对 `#include "i1/math.hpp"` 按 F3，应打开 `code/infra/i1/inc/i1/math.hpp`；
+- 在 `code/bin/b1/src/main.cpp` 中对 `#include "i1/math.hpp"` 按 F3，应打开 `examples/simple1/code/infra/i1/inc/i1/math.hpp`；
 - 对符号按 F3 在声明/定义间跳转；
 - 首次导入后让索引跑完（右下角进度）；如未索引，右键工程 → Index → Rebuild。
 

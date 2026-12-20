@@ -17,10 +17,10 @@ jobs:
 
       # Primary path: build.sh (strict headers ON by default).
       - name: Configure, build, test (strict)
-        run: ./build.sh --clean
+        run: ./build.sh --clean --framework-tests
 
       - name: Functional tests (ft)
-        run: ctest --test-dir build -L ft --output-on-failure
+        run: ctest --test-dir build/framework/simple1/x86_64/release -L ft --output-on-failure
 
       # Validate the CMake presets as well.
       - name: Validate presets
@@ -29,6 +29,28 @@ jobs:
           cmake --preset debug
           cmake --build --preset debug -j 2
           cmake --preset no-strict
+
+  package-consumer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ ccache
+
+      - name: Install reusable package
+        run: |
+          cmake -S . -B build/package -DMODULE_DEPS_BUILD_TESTS=OFF
+          cmake --install build/package --prefix "$RUNNER_TEMP/module-deps-prefix"
+
+      - name: Build consumer using find_package
+        run: |
+          cmake -DPREFIX="$RUNNER_TEMP/module-deps-prefix" \
+                -DSRC="$PWD/tests/consumer_package" \
+                -DBIN="$PWD/build/consumer-package" \
+                -P tests/package_consumer_test.cmake
 
   # P4: compile the same code for x86_64 and aarch64 (build-only cross job).
   arch-build:
@@ -54,11 +76,11 @@ jobs:
 
       - name: Verify ELF architecture
         run: |
-          file "build/${{ matrix.arch }}/release/code_bin_b1"
+          file "build/simple1/${{ matrix.arch }}/release/code_bin_b1"
           if [ "${{ matrix.arch }}" = "x86_64" ]; then
-            file "build/${{ matrix.arch }}/release/code_bin_b1" | grep -q "x86-64"
+            file "build/simple1/${{ matrix.arch }}/release/code_bin_b1" | grep -q "x86-64"
           else
-            file "build/${{ matrix.arch }}/release/code_bin_b1" | grep -q "ARM aarch64"
+            file "build/simple1/${{ matrix.arch }}/release/code_bin_b1" | grep -q "ARM aarch64"
           fi
 
   coverage:
@@ -75,13 +97,13 @@ jobs:
         run: ./build.sh --clean --coverage
 
       - name: Coverage report
-        run: scripts/coverage.sh --no-build --build-dir build/x86_64/coverage
+        run: scripts/coverage.sh --no-build --build-dir build/simple1/x86_64/coverage
 
       - name: Upload coverage report
         uses: actions/upload-artifact@v5
         with:
           name: coverage-report
-          path: build/x86_64/coverage/coverage
+          path: build/simple1/x86_64/coverage/coverage
 
   # V3: load the generated Eclipse CDT project with a real Eclipse install.
   eclipse-headless:
@@ -152,7 +174,7 @@ jobs:
             --eclipse-home "$RUNNER_TEMP/eclipse-cpp" \
             --project-dir "$RUNNER_TEMP/eclipse-project" \
             --workspace "$RUNNER_TEMP/eclipse-ws" \
-            --name module-deps \
+            --name simple1 \
             --build \
             --clean-workspace
 

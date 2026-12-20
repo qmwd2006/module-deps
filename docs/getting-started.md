@@ -10,8 +10,9 @@
 ## 2. 构建与运行
 
 ```bash
-./build.sh                 # configure + build + ctest（Release、严格头检查、ccache）
+./build.sh                 # 构建 examples/simple1（独立项目）
 ./build.sh --clean         # 先清理 build/
+./build.sh --framework-tests  # 框架回归测试（root harness）
 ./build.sh --no-strict     # 关闭 STRICT_PUBLIC_HEADERS
 ./build.sh --no-ccache     # 关闭 ccache
 ./build.sh --eclipse       # 生成 Eclipse CDT 工程（详见 docs/eclipse.md）
@@ -21,7 +22,7 @@
 cmake -S . -B build && cmake --build build -j && ctest --test-dir build --output-on-failure
 ```
 
-主示例产物：`build/code_bin_b1`（输出 `10 11`）、`build/code_bin_b2`（输出 `6 8 OK 13 5`）。
+示例在 `examples/simple1`；产物：`build/simple1/<arch>/release/code_bin_b1`（`10 11`）、`code_bin_b2`（`6 8 OK 13 5`）。
 
 CMake Presets：
 
@@ -63,17 +64,17 @@ module_deps_install()
 ## 5. 写第一个模块
 
 ```bash
-mkdir -p code/hello/inc/hello code/hello/src
+mkdir -p examples/simple1/code/hello/inc/hello examples/simple1/code/hello/src
 ```
 
 ```cpp
-// code/hello/inc/hello/hello.hpp
+// examples/simple1/code/hello/inc/hello/hello.hpp
 #pragma once
 namespace hello { int value(); }
 ```
 
 ```cpp
-// code/hello/src/hello.cpp
+// examples/simple1/code/hello/src/hello.cpp
 #include "hello/hello.hpp"
 namespace hello { int value() { return 42; } }
 ```
@@ -87,7 +88,7 @@ module_deps(code/hello)
 再加一个可执行模块：
 
 ```cpp
-// code/bin/hello/src/main.cpp
+// examples/simple1/code/bin/hello/src/main.cpp
 #include <iostream>
 #include "hello/hello.hpp"
 int main() { std::cout << hello::value() << "\n"; }
@@ -97,13 +98,13 @@ int main() { std::cout << hello::value() << "\n"; }
 module_deps(code/bin/hello code/hello)
 ```
 
-重新 configure/build 后运行 `build/code_bin_hello`（输出 `42`）。
+重新 configure/build 后运行 `build/simple1/<arch>/release/code_bin_hello`（输出 `42`）。
 
 也可以用脚手架：
 
 ```bash
-./scripts/new_module.sh code/tools/mylib code/infra/i1
-./scripts/new_module.sh --exe code/bin/myapp code/infra/i1
+./scripts/new_module.sh --root examples/simple1 code/tools/mylib code/infra/i1
+./scripts/new_module.sh --root examples/simple1 --exe code/bin/myapp code/infra/i1
 ```
 
 脚本会自动创建目录并把 `module_deps(...)` 插入到 `module_deps_check()` 之前。

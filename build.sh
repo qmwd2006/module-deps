@@ -21,6 +21,8 @@ Usage: ./build.sh [options]
       --no-test         Skip ctest
       --test-only       Run tests only (skip configure/build)
       --ft              Run only functional tests (ctest -L ft)
+      --example NAME    Example under examples/ (default: simple1)
+      --framework-tests Build/run the root framework test harness
       --arch ARCH       Target arch: x86_64 or aarch64
       --variant VAR     Build variant: release|debug|asan|tsan|coverage
       --preset NAME     Use an arch/variant preset name (e.g. aarch64-cross)
@@ -43,6 +45,8 @@ TEST_ONLY=0
 FT_ONLY=0
 WITH_FT=0
 COVERAGE=0
+FRAMEWORK=0
+EXAMPLE="${MODULE_DEPS_EXAMPLE:-simple1}"
 ARCH="${MODULE_DEPS_ARCH:-}"
 VARIANT="${MODULE_DEPS_VARIANT:-}"
 PRESET=""
@@ -60,6 +64,8 @@ while [[ $# -gt 0 ]]; do
     --no-ccache)  CCACHE_OPT=OFF; shift ;;
     --test-only)  TEST_ONLY=1; shift ;;
     --ft)         FT_ONLY=1; shift ;;
+    --example)    EXAMPLE="${2:?--example needs a value}"; shift 2 ;;
+    --framework-tests) FRAMEWORK=1; shift ;;
     --arch)       ARCH="${2:?--arch needs a value}"; shift 2 ;;
     --variant)    VARIANT="${2:?--variant needs a value}"; shift 2 ;;
     --preset)     PRESET="${2:?--preset needs a value}"; shift 2 ;;
@@ -91,12 +97,14 @@ case "${HOST_ARCH}" in
   amd64|x86_64) HOST_ARCH="x86_64" ;;
   arm64|aarch64) HOST_ARCH="aarch64" ;;
 esac
-if [[ -n "${ARCH}" ]]; then
-  VARIANT="${VARIANT:-release}"
-  BUILD_DIR="${ROOT}/build/${ARCH}/${VARIANT}"
-elif [[ -n "${VARIANT}" ]]; then
-  ARCH="${HOST_ARCH}"
-  BUILD_DIR="${ROOT}/build/${ARCH}/${VARIANT}"
+ARCH="${ARCH:-${HOST_ARCH}}"
+VARIANT="${VARIANT:-release}"
+if [[ "${FRAMEWORK}" == "1" ]]; then
+  SOURCE_DIR="${ROOT}"
+  BUILD_DIR="${ROOT}/build/framework/${EXAMPLE}/${ARCH}/${VARIANT}"
+else
+  SOURCE_DIR="${ROOT}/examples/${EXAMPLE}"
+  BUILD_DIR="${ROOT}/build/${EXAMPLE}/${ARCH}/${VARIANT}"
 fi
 CROSS=0
 TOOLCHAIN=""
@@ -133,6 +141,9 @@ if [[ "${TEST_ONLY}" == "0" ]]; then
     -DMODULE_DEPS_STRICT_HEADERS="${STRICT}"
     -DMODULE_DEPS_USE_CCACHE="${CCACHE_OPT}"
   )
+  if [[ "${FRAMEWORK}" == "1" ]]; then
+    _CMAKE_ARGS+=("-DMODULE_DEPS_BUILD_TESTS=ON" "-DMODULE_DEPS_EXAMPLE=${EXAMPLE}")
+  fi
   if [[ -n "${ARCH}" ]]; then
     _CMAKE_ARGS+=("-DMODULE_DEPS_TARGET_ARCH=${ARCH}")
   fi
@@ -149,7 +160,7 @@ if [[ "${TEST_ONLY}" == "0" ]]; then
     _CMAKE_ARGS+=("-DMODULE_DEPS_EMULATOR=${MODULE_DEPS_EMULATOR}")
   fi
   echo "==> Configure (arch: ${ARCH:-native}, variant: ${VARIANT:-default}, build type: ${BUILD_TYPE}, strict headers: ${STRICT}, ccache: ${CCACHE_OPT})"
-  cmake -S "${ROOT}" -B "${BUILD_DIR}" "${_CMAKE_ARGS[@]}"
+  cmake -S "${SOURCE_DIR}" -B "${BUILD_DIR}" "${_CMAKE_ARGS[@]}"
   echo "==> Build (jobs: ${JOBS})"
   cmake --build "${BUILD_DIR}" -j "${JOBS}"
 fi
@@ -180,10 +191,10 @@ if [[ "${ECLIPSE}" == "1" ]]; then
   fi
   echo "==> Eclipse project -> ${ECLIPSE_DIR}"
   cmake \
-    -DSOURCE_DIR="${ROOT}" \
+    -DSOURCE_DIR="${ROOT}/examples/${EXAMPLE}" \
     -DBUILD_DIR="${BUILD_DIR}" \
     -DPROJECT_DIR="${ECLIPSE_DIR}" \
-    -DNAME="$(basename "${ROOT}")" \
+    -DNAME="${EXAMPLE}" \
     -DCXX="${_cxx}" \
     -DCC="${_cc}" \
     -DBUILD_ARGUMENTS="--build ${BUILD_DIR} -j ${JOBS}" \
@@ -191,7 +202,7 @@ if [[ "${ECLIPSE}" == "1" ]]; then
 fi
 
 if [[ "${COVERAGE}" == "1" ]]; then
-  _cov_args=(--no-build --build-dir "${BUILD_DIR}")
+  _cov_args=(--no-build --example "${EXAMPLE}" --build-dir "${BUILD_DIR}")
   if [[ "${RUN_TEST}" != "1" ]]; then
     _cov_args+=(--no-tests)
   fi

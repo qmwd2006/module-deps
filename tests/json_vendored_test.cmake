@@ -3,7 +3,7 @@
 if(NOT DEFINED ROOT)
   message(FATAL_ERROR "json_vendored_test.cmake: ROOT required")
 endif()
-set(_hdr "${ROOT}/code/third_party/json/inc/nlohmann/json.hpp")
+set(_hdr "${ROOT}/examples/simple1/code/third_party/json/inc/nlohmann/json.hpp")
 if(NOT EXISTS "${_hdr}")
   message(FATAL_ERROR "vendored json header missing: ${_hdr}")
 endif()
