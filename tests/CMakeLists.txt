@@ -143,3 +143,9 @@ add_test(NAME scan_cache
     -DBIN=${CMAKE_BINARY_DIR}/scan-cache-build
     -DROOT=${CMAKE_SOURCE_DIR}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/scan_cache_test.cmake)
+
+add_test(NAME scan_cache_prune
+  COMMAND ${CMAKE_COMMAND}
+    -DBIN=${CMAKE_BINARY_DIR}/scan-cache-prune
+    -DROOT=${CMAKE_SOURCE_DIR}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/scan_cache_prune_test.cmake)

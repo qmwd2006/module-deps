@@ -142,7 +142,7 @@ module_deps(code/tools/mytool code/third_party/json)     # 源码里 #include <n
 
 **默认强制**：即使不显式调用，`_module_deps_finalize` 也会自动执行一次（非严格版）；显式调用可指定严格模式。系统/未知头文件忽略。
 
-**扫描缓存**：解析出的 `#include` 按文件缓存到 `<build>/module_deps_scan_cache.txt`，以 mtime+size 失效、跨 configure 复用；配置日志输出 `include scan cache: N hits, M misses`。删除该文件可强制全量重扫。
+**扫描缓存**：解析出的 `#include` 按文件缓存到 `<build>/module_deps_scan_cache.txt`，以 mtime+size 失效、跨 configure 复用；已删除文件的条目在下次 configure 时自动清理；配置日志输出 `include scan cache: N hits, M misses`。删除该文件可强制全量重扫。
 
 ```cmake
 module_deps_check(STRICT_PUBLIC_HEADERS)   # inc/ 下的头不得 include 其他模块，也不得 include 自身 src/ 私有头
@@ -330,6 +330,7 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `monorepo` | 通过 | 两组件同名模块在各自命名空间共存、独立构建/安装；合并依赖图与 include 报告包含两个命名空间 |
 | `unit_helpers` | 通过 | `_module_deps_plain_target`/`_module_deps_target_lookup`/`_module_deps_ns_key` 单元校验 |
 | `scan_cache` | 通过 | 第二次 configure 命中 include 扫描缓存（hits > 0） |
+| `scan_cache_prune` | 通过 | 删除文件后其缓存条目在下次 configure 被清理 |
 | `install_export` | 通过 | 安装后 `find_package` 消费成功，且非传递隔离仍成立 |
 | `graph_export` | 通过 | 依赖图 JSON/DOT/Mermaid 结构与边正确（10 模块） |
 | `includes_export` | 通过 | 实际 include 边与声明依赖一致、无未声明/未使用 |
