@@ -47,7 +47,7 @@ jobs:
       - name: Install toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake g++ ccache ${{ matrix.cross_pkg }}
+          sudo apt-get install -y cmake g++ ccache libgtest-dev ${{ matrix.cross_pkg }}
 
       - name: Build ${{ matrix.arch }} / release
         run: ./build.sh --clean --arch ${{ matrix.arch }} --variant release --no-test
