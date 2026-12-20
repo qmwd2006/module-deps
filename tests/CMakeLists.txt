@@ -136,6 +136,16 @@ add_test(NAME proto_import_install
     -DROOT=${CMAKE_SOURCE_DIR}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/proto_import_install_test.cmake)
 
+add_test(NAME shared_install
+  COMMAND ${CMAKE_COMMAND}
+    -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/shared_install
+    -DBUILD_DIR=${CMAKE_BINARY_DIR}/shared-project-build
+    -DPREFIX=${CMAKE_BINARY_DIR}/shared-prefix
+    -DCONSUMER_SRC=${CMAKE_CURRENT_SOURCE_DIR}/shared_install/consumer
+    -DCONSUMER_BIN=${CMAKE_BINARY_DIR}/shared-consumer-build
+    -DROOT=${CMAKE_SOURCE_DIR}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/shared_install_test.cmake)
+
 add_test(NAME monorepo
   COMMAND ${CMAKE_COMMAND}
     -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/monorepo

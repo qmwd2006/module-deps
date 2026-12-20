@@ -300,6 +300,7 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `external_public` | 编译通过 | `module_deps_link(... PUBLIC ...)` 让公共头用的外部头向外传播 |
 | `external_private_fail` | 编译失败 | 外部依赖 PRIVATE 时，消费者编译不过（不传播） |
 | `shared` / `shared_run` | 通过 | `BUILD_SHARED_LIBS=ON` 构建共享库并运行 `10 11` |
+| `shared_install` | 通过 | 共享库包安装后由消费者 `find_package` 链接运行（输出 11） |
 | `positive_module_options` | 编译通过 | `module_deps_options` 的 `DEFINITIONS` 生效 |
 | `c_module` | 编译通过 | `.c` 模块（启用 C）被 C++ 模块消费 |
 | `std_standard` | 编译通过 | `STANDARD 20` 让模块用 C++20（项目默认 17） |
