@@ -329,6 +329,7 @@ ctest --test-dir build --output-on-failure
 ./build.sh --no-strict                  # 关闭 STRICT_PUBLIC_HEADERS 检查
 ./build.sh --no-ccache                  # 关闭 ccache（即使已安装）
 ./build.sh --ft                         # 只跑 ft/ 功能测试（ctest -L ft）
+./build.sh --coverage                   # coverage 变体 + gcovr 报告
 ./build.sh --arch aarch64 --variant release   # 构建 build/aarch64/release
 ./build.sh --arch x86_64 --variant debug      # 构建 build/x86_64/debug
 ./build.sh --preset aarch64-cross            # 交叉 preset
@@ -411,6 +412,15 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `new_module_script` | 通过 | 脚本创建模块并在 `module_deps_check()` 前插入声明 |
 | `eclipse_project` | 通过 | 从 `compile_commands.json` 生成 `.project/.cproject`，树形链接与 include/define 校验通过 |
 
+## 覆盖率
+
+```bash
+./build.sh --coverage
+# 输出 build/<arch>/coverage/coverage/{coverage.txt,coverage.xml,index.html}
+```
+
+覆盖率范围是 `code/` 与 `ft/`（运行 `run_b1`、`run_b2` 和 `ctest -L ft`）；完整集成测试仍用普通 `./build.sh --clean`。需要 `gcovr`。详见 [docs/coverage.md](docs/coverage.md)。
+
 ## 交叉编译与多变体
 
 - toolchain：`cmake/toolchains/{x86_64,aarch64}-linux-gnu.cmake`
@@ -463,6 +473,7 @@ cmake/toolchains/              # x86_64/aarch64 toolchains
 cmake/variants/                # release/debug/asan/tsan/coverage
 docs/eclipse.md                # Eclipse 使用说明
 docs/cross.md                  # 交叉编译/多变体说明
+docs/coverage.md               # 覆盖率说明
 ft/                            # 功能测试（module_deps_ft + GTest）
 tests/                         # 用例
 ```

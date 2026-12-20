@@ -61,6 +61,28 @@ jobs:
             file "build/${{ matrix.arch }}/release/code_bin_b1" | grep -q "ARM aarch64"
           fi
 
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ ccache libgtest-dev gcovr
+
+      - name: Build and test with coverage
+        run: ./build.sh --clean --coverage
+
+      - name: Coverage report
+        run: scripts/coverage.sh --no-build --build-dir build/x86_64/coverage
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v5
+        with:
+          name: coverage-report
+          path: build/x86_64/coverage/coverage
+
   # V3: load the generated Eclipse CDT project with a real Eclipse install.
   eclipse-headless:
     runs-on: ubuntu-latest

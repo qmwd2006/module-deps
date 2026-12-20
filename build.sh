@@ -25,6 +25,7 @@ Usage: ./build.sh [options]
       --variant VAR     Build variant: release|debug|asan|tsan|coverage
       --preset NAME     Use an arch/variant preset name (e.g. aarch64-cross)
       --with-ft         Keep functional tests enabled for a cross build
+      --coverage        Build/run with the coverage variant and write reports
       --eclipse         Generate an Eclipse CDT project from compile_commands.json
       --eclipse-dir DIR Eclipse project directory (default: <repo>/.eclipse)
   -i, --install <DIR>   cmake --install into <DIR> after a successful build
@@ -41,6 +42,7 @@ RUN_TEST=1
 TEST_ONLY=0
 FT_ONLY=0
 WITH_FT=0
+COVERAGE=0
 ARCH="${MODULE_DEPS_ARCH:-}"
 VARIANT="${MODULE_DEPS_VARIANT:-}"
 PRESET=""
@@ -62,6 +64,7 @@ while [[ $# -gt 0 ]]; do
     --variant)    VARIANT="${2:?--variant needs a value}"; shift 2 ;;
     --preset)     PRESET="${2:?--preset needs a value}"; shift 2 ;;
     --with-ft)    WITH_FT=1; shift ;;
+    --coverage)   COVERAGE=1; VARIANT="coverage"; shift ;;
     --eclipse)    ECLIPSE=1; shift ;;
     --eclipse-dir) ECLIPSE=1; ECLIPSE_DIR="${2:?--eclipse-dir needs a value}"; shift 2 ;;
     -i|--install) INSTALL_DIR="${2:?--install needs a directory}"; shift 2 ;;
@@ -151,7 +154,7 @@ if [[ "${TEST_ONLY}" == "0" ]]; then
   cmake --build "${BUILD_DIR}" -j "${JOBS}"
 fi
 
-if [[ "${RUN_TEST}" == "1" ]]; then
+if [[ "${RUN_TEST}" == "1" && "${COVERAGE}" != "1" ]]; then
   if [[ "${FT_ONLY}" == "1" ]]; then
     echo "==> Functional tests (ctest -L ft)"
     ctest --test-dir "${BUILD_DIR}" -L ft --output-on-failure
@@ -185,6 +188,14 @@ if [[ "${ECLIPSE}" == "1" ]]; then
     -DCC="${_cc}" \
     -DBUILD_ARGUMENTS="--build ${BUILD_DIR} -j ${JOBS}" \
     -P "${ROOT}/scripts/gen_eclipse.cmake"
+fi
+
+if [[ "${COVERAGE}" == "1" ]]; then
+  _cov_args=(--no-build --build-dir "${BUILD_DIR}")
+  if [[ "${RUN_TEST}" != "1" ]]; then
+    _cov_args+=(--no-tests)
+  fi
+  "${ROOT}/scripts/coverage.sh" "${_cov_args[@]}"
 fi
 
 if [[ -n "${INSTALL_DIR}" ]]; then
