@@ -177,12 +177,32 @@ module_deps_link(code/tools/t1 Threads::Threads)
 module_deps_install(FIND_DEPENDENCIES Threads)   # Config.cmake 里自动 find_dependency(Threads)
 ```
 
+### Monorepo 命名空间隔离
+
+一个 CMake 构建里可放多个独立组件，各有自己的源码根/命名空间/包——即使**模块相对路径完全相同也不冲突**：
+
+```cmake
+# 组件 alpha 的 CMakeLists.txt（由 add_subdirectory(alpha) 引入）
+module_deps_namespace(alpha ROOT "${CMAKE_SOURCE_DIR}/alpha")
+module_deps(util)             # -> target alpha__util
+module_deps(app util)         # -> target alpha__app
+module_deps_check(STRICT_PUBLIC_HEADERS)
+module_deps_export_graph("${CMAKE_BINARY_DIR}/alpha-graph.json" NAMESPACE alpha)
+module_deps_install(PACKAGE alpha_pkg NAMESPACE alpha)
+```
+
+- `module_deps_namespace(<name> [ROOT <dir>])`：为本目录及子目录设定命名空间与源码根；
+- 目标名加前缀 `<ns>__`；注册表、检查、图、安装均按命名空间隔离；
+- `module_deps_install(NAMESPACE <ns> PACKAGE <pkg>)` 生成独立包；`module_deps_export_graph(..., NAMESPACE <ns>)` 只导出该组件；
+- 各命名空间仅能引用自身模块（跨命名空间依赖不允许）。`monorepo` 用例：两个组件都有 `util`/`app`，分别构建运行 `alpha:1`、`beta:2` 并各自安装 `alpha_pkg`/`beta_pkg`。
+
 ### 依赖图导出
 
 ```cmake
 module_deps_export_graph("${CMAKE_BINARY_DIR}/graph.json")            # 默认 JSON
 module_deps_export_graph("${CMAKE_BINARY_DIR}/graph.dot" DOT)        # Graphviz
 module_deps_export_graph("${CMAKE_BINARY_DIR}/graph.mmd" MERMAID)    # Mermaid
+# 多命名空间时用 NAMESPACE <ns> 只导出单个组件
 ```
 
 三种格式都基于同一依赖图：JSON 供 CI/工具，DOT/Mermaid 供文档可视化；`graph_export` 用例校验三者结构。
@@ -295,6 +315,7 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `neg_auto_check` | 配置失败 | 未显式调用 `module_deps_check()` 也会在 finalize 自动检查 |
 | `proto_install` | 通过 | protobuf 包安装后由 `find_dependency(protobuf CONFIG)` 消费成功 |
 | `linkdirs_install` | 通过 | `LINK_DIRS` 不泄漏绝对路径进导出包 |
+| `monorepo` | 通过 | 两组件同名模块在各自命名空间共存、独立构建/安装 |
 | `install_export` | 通过 | 安装后 `find_package` 消费成功，且非传递隔离仍成立 |
 | `graph_export` | 通过 | 依赖图 JSON/DOT/Mermaid 结构与边正确（10 模块） |
 | `includes_export` | 通过 | 实际 include 边与声明依赖一致、无未声明/未使用 |

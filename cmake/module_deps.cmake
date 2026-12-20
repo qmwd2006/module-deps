@@ -29,9 +29,14 @@
 #       module_deps_link(<module> [PUBLIC|PRIVATE|INTERFACE] <target> ...)  # external/imported targets
 #       module_deps_check([STRICT_PUBLIC_HEADERS])   # default-enforced; strict adds public-header rules
 #       module_deps_options(<module> [DEFINITIONS ...] [COMPILE_OPTIONS ...] [LINK_OPTIONS ...] [LINK_DIRS ...])
-#       module_deps_install([FIND_DEPENDENCIES <pkg>...])
-#       module_deps_export_graph(<file> [JSON|DOT|MERMAID])
-#       module_deps_export_includes(<file>)      # declared vs actual include edges (JSON)
+#       module_deps_install([NAMESPACE <ns>] [PACKAGE <name>] [FIND_DEPENDENCIES <pkg>...])
+#       module_deps_export_graph(<file> [JSON|DOT|MERMAID] [NAMESPACE <ns>])
+#       module_deps_export_includes(<file> [NAMESPACE <ns>])   # declared vs actual include edges
+#
+# Multiplexing in one build (monorepo): call module_deps_namespace(<name> [ROOT <dir>])
+# in a component directory before its module_deps() calls. Each namespace gets its
+# own source root, target-name prefix (<ns>__...), registry, graph and package, so
+# components may reuse identical module paths without colliding.
 #
 # Graph validation (configure-time errors): self-dependency, dependency cycles,
 # depending on an executable module, and (via module_deps_check) includes that
@@ -81,20 +86,67 @@ if(MODULE_DEPS_USE_CCACHE AND CCACHE_PROGRAM AND NOT CMAKE_CXX_COMPILER_LAUNCHER
   message(STATUS "module_deps: using ccache (${CCACHE_PROGRAM})")
 endif()
 
-# Map a module path ("code/tools/t1") to a legal CMake target name
-# ("code_tools_t1").
+# --- namespace support --------------------------------------------------------
+# A "namespace" isolates a set of modules (its own source root, target-name
+# prefix, registry, graph, package). Default is "" (no prefix), preserving the
+# single-project behavior. Use module_deps_namespace(<name> [ROOT <dir>]) in a
+# component directory before its module_deps() calls.
+if(NOT DEFINED MODULE_DEPS_NAMESPACE)
+  set(MODULE_DEPS_NAMESPACE "")
+endif()
+
+function(_module_deps_ns_key out ns)
+  if("${ns}" STREQUAL "")
+    set(${out} "DEFAULT" PARENT_SCOPE)
+  else()
+    string(REGEX REPLACE "[^A-Za-z0-9_]" "_" _k "${ns}")
+    set(${out} "${_k}" PARENT_SCOPE)
+  endif()
+endfunction()
+
+function(_module_deps_register_namespace ns root)
+  _module_deps_ns_key(_key "${ns}")
+  get_property(_list GLOBAL PROPERTY MODULE_DEPS_NS_LIST)
+  list(FIND _list "${_key}" _i)
+  if(_i EQUAL -1)
+    set_property(GLOBAL APPEND PROPERTY MODULE_DEPS_NS_LIST "${_key}")
+  endif()
+  set_property(GLOBAL PROPERTY "MODULE_DEPS_NSNAME_${_key}" "${ns}")
+  if(NOT "${root}" STREQUAL "")
+    cmake_path(NORMAL_PATH root)
+    set_property(GLOBAL PROPERTY "MODULE_DEPS_ROOT_${_key}" "${root}")
+  endif()
+endfunction()
+
+function(module_deps_namespace name)
+  cmake_parse_arguments(_ND "" "ROOT" "" ${ARGN})
+  set(MODULE_DEPS_NAMESPACE "${name}" PARENT_SCOPE)
+  if(_ND_ROOT)
+    cmake_path(NORMAL_PATH _ND_ROOT)
+    set(MODULE_DEPS_SOURCE_ROOT "${_ND_ROOT}" PARENT_SCOPE)
+  endif()
+  _module_deps_register_namespace("${name}" "${_ND_ROOT}")
+endfunction()
+
+# Map a module path ("code/tools/t1") to a legal CMake target name. Under a
+# namespace the target is prefixed: "<ns>__code_tools_t1".
 function(_module_deps_target_name out module)
   string(REPLACE "/" "_" _name "${module}")
   string(REPLACE "\\\\" "_" _name "${_name}")
   string(REPLACE ":" "_" _name "${_name}")
   string(REPLACE " " "_" _name "${_name}")
+  if(DEFINED MODULE_DEPS_NAMESPACE AND NOT "${MODULE_DEPS_NAMESPACE}" STREQUAL "")
+    _module_deps_ns_key(_nsk "${MODULE_DEPS_NAMESPACE}")
+    set(_name "${_nsk}__${_name}")
+  endif()
   set(${out} "${_name}" PARENT_SCOPE)
 endfunction()
 
 function(_module_deps_module_dir out module)
-  get_property(_root GLOBAL PROPERTY MODULE_DEPS_SOURCE_ROOT)
-  if(NOT _root)
+  if(DEFINED MODULE_DEPS_SOURCE_ROOT AND NOT "${MODULE_DEPS_SOURCE_ROOT}" STREQUAL "")
     set(_root "${MODULE_DEPS_SOURCE_ROOT}")
+  else()
+    get_property(_root GLOBAL PROPERTY MODULE_DEPS_SOURCE_ROOT)
   endif()
   if(IS_ABSOLUTE "${module}")
     set(_dir "${module}")
@@ -108,55 +160,67 @@ endfunction()
 # Resolve every recorded dependency -> target link, once, at the end of the
 # top-level directory scope so declaration order does not matter.
 function(_module_deps_finalize)
-  get_property(_modules GLOBAL PROPERTY MODULE_DEPS_MODULES)
-  if(NOT _modules)
+  get_property(_nslist GLOBAL PROPERTY MODULE_DEPS_NS_LIST)
+  if(NOT _nslist)
     return()
   endif()
 
   # Reject self-dependencies and cycles with a clear message.
   _module_deps_check_graph()
 
-  # Enforce the include visibility check by default: if the project did not call
-  # module_deps_check() explicitly, run the non-strict check now.
-  get_property(_checked GLOBAL PROPERTY MODULE_DEPS_CHECKED)
-  if(NOT _checked)
+  # Enforce the include visibility check by default per namespace: run the
+  # non-strict check if any namespace has not been explicitly checked.
+  set(_need_check FALSE)
+  get_property(_nslist0 GLOBAL PROPERTY MODULE_DEPS_NS_LIST)
+  foreach(_nk0 IN LISTS _nslist0)
+    get_property(_chk GLOBAL PROPERTY "MODULE_DEPS_CHECKED_${_nk0}")
+    if(NOT _chk)
+      set(_need_check TRUE)
+    endif()
+  endforeach()
+  if(_need_check)
     module_deps_check()
   endif()
 
-  foreach(_module IN LISTS _modules)
-    _module_deps_target_name(_tgt "${_module}")
-    if(NOT TARGET "${_tgt}")
-      continue()
-    endif()
-
-    get_property(_deps GLOBAL PROPERTY "MODULE_DEPS_DEPS_${_tgt}")
-    if(NOT _deps)
-      continue()
-    endif()
-
-    get_target_property(_ttype "${_tgt}" TYPE)
-    if(_ttype STREQUAL "INTERFACE_LIBRARY")
-      message(FATAL_ERROR
-        "module_deps: internal error: header-only module '${_module}' "
-        "has dependencies (rejected at declaration)")
-    endif()
-    foreach(_dep IN LISTS _deps)
-      _module_deps_target_name(_dtgt "${_dep}")
-      if(NOT TARGET "${_dtgt}")
-        message(FATAL_ERROR
-          "module_deps: module '${_module}' depends on '${_dep}', "
-          "which was never declared with module_deps()")
+  foreach(_nk IN LISTS _nslist)
+    get_property(_ns GLOBAL PROPERTY "MODULE_DEPS_NSNAME_${_nk}")
+    set(MODULE_DEPS_NAMESPACE "${_ns}")
+    get_property(_modules GLOBAL PROPERTY "MODULE_DEPS_MODULES_${_nk}")
+    foreach(_module IN LISTS _modules)
+      _module_deps_target_name(_tgt "${_module}")
+      if(NOT TARGET "${_tgt}")
+        continue()
       endif()
-      get_target_property(_dtype "${_dtgt}" TYPE)
-      if(_dtype STREQUAL "EXECUTABLE")
-        message(FATAL_ERROR
-          "module_deps: module '${_module}' depends on '${_dep}', which is an "
-          "executable; only library modules can be depended on")
+
+      get_property(_deps GLOBAL PROPERTY "MODULE_DEPS_DEPS_${_tgt}")
+      if(NOT _deps)
+        continue()
       endif()
-      # PRIVATE: the dependency's include roots are used to build *this*
-      # target, but are NOT re-exported to targets linking this one.
-      # -> header include visibility does not chain.
-      target_link_libraries("${_tgt}" PRIVATE "${_dtgt}")
+
+      get_target_property(_ttype "${_tgt}" TYPE)
+      if(_ttype STREQUAL "INTERFACE_LIBRARY")
+        message(FATAL_ERROR
+          "module_deps: internal error: header-only module '${_module}' "
+          "has dependencies (rejected at declaration)")
+      endif()
+      foreach(_dep IN LISTS _deps)
+        _module_deps_target_name(_dtgt "${_dep}")
+        if(NOT TARGET "${_dtgt}")
+          message(FATAL_ERROR
+            "module_deps: module '${_module}' depends on '${_dep}', "
+            "which was never declared with module_deps()")
+        endif()
+        get_target_property(_dtype "${_dtgt}" TYPE)
+        if(_dtype STREQUAL "EXECUTABLE")
+          message(FATAL_ERROR
+            "module_deps: module '${_module}' depends on '${_dep}', which is an "
+            "executable; only library modules can be depended on")
+        endif()
+        # PRIVATE: the dependency's include roots are used to build *this*
+        # target, but are NOT re-exported to targets linking this one.
+        # -> header include visibility does not chain.
+        target_link_libraries("${_tgt}" PRIVATE "${_dtgt}")
+      endforeach()
     endforeach()
   endforeach()
 endfunction()
@@ -292,8 +356,10 @@ function(module_deps module)
       "shared headers into a compiled module.")
   endif()
 
-  # Record for deferred linking / checks.
-  set_property(GLOBAL APPEND PROPERTY MODULE_DEPS_MODULES "${module}")
+  # Record for deferred linking / checks (namespaced registry).
+  _module_deps_register_namespace("${MODULE_DEPS_NAMESPACE}" "${MODULE_DEPS_SOURCE_ROOT}")
+  _module_deps_ns_key(_nskey "${MODULE_DEPS_NAMESPACE}")
+  set_property(GLOBAL APPEND PROPERTY "MODULE_DEPS_MODULES_${_nskey}" "${module}")
   set_property(GLOBAL PROPERTY "MODULE_DEPS_DEPS_${_tgt}" "${_deps}")
   set_property(GLOBAL PROPERTY "MODULE_DEPS_DIR_${_tgt}" "${_dir}")
   if(IS_DIRECTORY "${_inc}")
@@ -350,7 +416,8 @@ endfunction()
 
 # --- internal: find the owning module of an absolute file path -----------------
 function(_module_deps_find_owner out path)
-  get_property(_modules GLOBAL PROPERTY MODULE_DEPS_MODULES)
+  _module_deps_ns_key(_nk "${MODULE_DEPS_NAMESPACE}")
+  get_property(_modules GLOBAL PROPERTY "MODULE_DEPS_MODULES_${_nk}")
   set(_best "")
   set(_bestlen -1)
   foreach(_m IN LISTS _modules)
@@ -396,21 +463,26 @@ function(_module_deps_dfs node path out_cycle)
 endfunction()
 
 function(_module_deps_check_graph)
-  get_property(_modules GLOBAL PROPERTY MODULE_DEPS_MODULES)
-  foreach(_m IN LISTS _modules)
-    _module_deps_target_name(_t "${_m}")
-    get_property(_deps GLOBAL PROPERTY "MODULE_DEPS_DEPS_${_t}")
-    list(FIND _deps "${_m}" _self)
-    if(NOT _self EQUAL -1)
-      message(FATAL_ERROR "module_deps: module '${_m}' depends on itself")
-    endif()
-  endforeach()
-  foreach(_start IN LISTS _modules)
-    set(_path "${_start}")
-    _module_deps_dfs("${_start}" "${_path}" _cycle)
-    if(NOT _cycle STREQUAL "")
-      message(FATAL_ERROR "module_deps: dependency cycle detected: ${_cycle}")
-    endif()
+  get_property(_nslist GLOBAL PROPERTY MODULE_DEPS_NS_LIST)
+  foreach(_nk IN LISTS _nslist)
+    get_property(_ns GLOBAL PROPERTY "MODULE_DEPS_NSNAME_${_nk}")
+    set(MODULE_DEPS_NAMESPACE "${_ns}")
+    get_property(_modules GLOBAL PROPERTY "MODULE_DEPS_MODULES_${_nk}")
+    foreach(_m IN LISTS _modules)
+      _module_deps_target_name(_t "${_m}")
+      get_property(_deps GLOBAL PROPERTY "MODULE_DEPS_DEPS_${_t}")
+      list(FIND _deps "${_m}" _self)
+      if(NOT _self EQUAL -1)
+        message(FATAL_ERROR "module_deps: module '${_m}' depends on itself")
+      endif()
+    endforeach()
+    foreach(_start IN LISTS _modules)
+      set(_path "${_start}")
+      _module_deps_dfs("${_start}" "${_path}" _cycle)
+      if(NOT _cycle STREQUAL "")
+        message(FATAL_ERROR "module_deps: dependency cycle detected: ${_cycle}")
+      endif()
+    endforeach()
   endforeach()
 endfunction()
 
@@ -555,22 +627,27 @@ function(module_deps_check)
     set(_strict_public TRUE)
   endif()
 
-  get_property(_modules GLOBAL PROPERTY MODULE_DEPS_MODULES)
-  if(NOT _modules)
+  get_property(_nslist GLOBAL PROPERTY MODULE_DEPS_NS_LIST)
+  if(NOT _nslist)
     return()
   endif()
 
   set(_errors "")
-  foreach(_module IN LISTS _modules)
-    _module_deps_scan_includes("${_module}" "${_strict_public}" _edges _viol)
-    list(APPEND _errors ${_viol})
+  foreach(_nk IN LISTS _nslist)
+    get_property(_ns GLOBAL PROPERTY "MODULE_DEPS_NSNAME_${_nk}")
+    set(MODULE_DEPS_NAMESPACE "${_ns}")
+    get_property(_modules GLOBAL PROPERTY "MODULE_DEPS_MODULES_${_nk}")
+    foreach(_module IN LISTS _modules)
+      _module_deps_scan_includes("${_module}" "${_strict_public}" _edges _viol)
+      list(APPEND _errors ${_viol})
+    endforeach()
+    set_property(GLOBAL PROPERTY "MODULE_DEPS_CHECKED_${_nk}" TRUE)
   endforeach()
 
   if(_errors)
     string(REPLACE ";" "\n  - " _joined "${_errors}")
     message(FATAL_ERROR "module_deps_check failed:\n  - ${_joined}")
   endif()
-  set_property(GLOBAL PROPERTY MODULE_DEPS_CHECKED TRUE)
 endfunction()
 
 # -----------------------------------------------------------------------------
@@ -596,29 +673,33 @@ function(module_deps_install)
   include(GNUInstallDirs)
   include(CMakePackageConfigHelpers)
 
-  get_property(_modules GLOBAL PROPERTY MODULE_DEPS_MODULES)
+  cmake_parse_arguments(_MDI "" "NAMESPACE;PACKAGE" "FIND_DEPENDENCIES" ${ARGN})
+
+  if(_MDI_NAMESPACE)
+    set(_ns "${_MDI_NAMESPACE}")
+  else()
+    set(_ns "${MODULE_DEPS_NAMESPACE}")
+  endif()
+  set(MODULE_DEPS_NAMESPACE "${_ns}")
+
+  _module_deps_ns_key(_nk "${_ns}")
+  get_property(_modules GLOBAL PROPERTY "MODULE_DEPS_MODULES_${_nk}")
   if(NOT _modules)
     return()
   endif()
 
-  if(PROJECT_NAME STREQUAL "")
-    message(FATAL_ERROR "module_deps_install: PROJECT_NAME is empty; call project() first")
+  if(_MDI_PACKAGE)
+    set(_pkg "${_MDI_PACKAGE}")
+  elseif(NOT PROJECT_NAME STREQUAL "")
+    set(_pkg "${PROJECT_NAME}")
+  else()
+    message(FATAL_ERROR "module_deps_install: PROJECT_NAME is empty; call project() first or pass PACKAGE <name>")
   endif()
-
-  set(_pkg "${PROJECT_NAME}")
   set(_export "${_pkg}Targets")
   set(_namespace "${_pkg}::")
   set(_cmakedir "${CMAKE_INSTALL_LIBDIR}/cmake/${_pkg}")
 
-  # Optional: FIND_DEPENDENCIES <pkg>... -> recorded as find_dependency() calls
-  # in the generated Config.cmake (for external targets linked via
-  # module_deps_link, e.g. Threads::Threads or fmt::fmt).
-  set(_find_deps "")
-  list(FIND ARGN "FIND_DEPENDENCIES" _kw)
-  if(NOT _kw EQUAL -1)
-    math(EXPR _start "${_kw}+1")
-    list(SUBLIST ARGN ${_start} -1 _find_deps)
-  endif()
+  set(_find_deps ${_MDI_FIND_DEPENDENCIES})
 
   # Any module using protobuf exposes protobuf::libprotobuf in its exported
   # interface, so downstream must find the SAME protobuf package we used.
@@ -717,12 +798,19 @@ endfunction()
 #   "target", "dependencies": [...] }, ... ] }. Useful for CI / visualization.
 # -----------------------------------------------------------------------------
 function(module_deps_export_graph outfile)
-  get_property(_modules GLOBAL PROPERTY MODULE_DEPS_MODULES)
-
-  # Optional 2nd-ish arg: FORMAT json|dot|mermaid (default json).
+  # args: [FORMAT json|dot|mermaid] [NAMESPACE <ns>]
   set(_format "JSON")
-  if(ARGN)
-    string(TOUPPER "${ARGN}" _fmt)
+  set(_nsarg "")
+  set(_rest ${ARGN})
+  list(FIND _rest "NAMESPACE" _nsi)
+  if(NOT _nsi EQUAL -1)
+    math(EXPR _nsv "${_nsi}+1")
+    list(GET _rest ${_nsv} _nsarg)
+    list(REMOVE_AT _rest ${_nsv})
+    list(REMOVE_AT _rest ${_nsi})
+  endif()
+  if(_rest)
+    string(TOUPPER "${_rest}" _fmt)
     if(_fmt MATCHES "^JSON$")
       set(_format "JSON")
     elseif(_fmt MATCHES "^DOT$")
@@ -730,9 +818,26 @@ function(module_deps_export_graph outfile)
     elseif(_fmt MATCHES "^MERMAID$")
       set(_format "MERMAID")
     else()
-      message(FATAL_ERROR "module_deps_export_graph: format '${ARGN}' not one of json|dot|mermaid")
+      message(FATAL_ERROR "module_deps_export_graph: format '${_rest}' not one of json|dot|mermaid")
     endif()
   endif()
+
+  if(NOT "${_nsarg}" STREQUAL "")
+    set(_ns "${_nsarg}")
+  elseif(NOT "${MODULE_DEPS_NAMESPACE}" STREQUAL "")
+    set(_ns "${MODULE_DEPS_NAMESPACE}")
+  else()
+    get_property(_nslist GLOBAL PROPERTY MODULE_DEPS_NS_LIST)
+    list(LENGTH _nslist _nscount)
+    if(_nscount GREATER 1)
+      message(FATAL_ERROR "module_deps_export_graph: multiple namespaces present; pass NAMESPACE <ns>")
+    endif()
+    list(GET _nslist 0 _nk0)
+    get_property(_ns GLOBAL PROPERTY "MODULE_DEPS_NSNAME_${_nk0}")
+  endif()
+  set(MODULE_DEPS_NAMESPACE "${_ns}")
+  _module_deps_ns_key(_nk "${_ns}")
+  get_property(_modules GLOBAL PROPERTY "MODULE_DEPS_MODULES_${_nk}")
 
   set(_out "")
   if(_format STREQUAL "JSON")
@@ -817,9 +922,10 @@ endfunction()
 #   Header-only modules have no compilation unit, so this is rejected too.
 # -----------------------------------------------------------------------------
 function(_module_deps_abs_paths out)
-  get_property(_root GLOBAL PROPERTY MODULE_DEPS_SOURCE_ROOT)
-  if(NOT _root)
+  if(DEFINED MODULE_DEPS_SOURCE_ROOT AND NOT "${MODULE_DEPS_SOURCE_ROOT}" STREQUAL "")
     set(_root "${MODULE_DEPS_SOURCE_ROOT}")
+  else()
+    get_property(_root GLOBAL PROPERTY MODULE_DEPS_SOURCE_ROOT)
   endif()
   set(_res "")
   foreach(_d IN LISTS ARGN)
@@ -925,7 +1031,31 @@ endfunction()
 #   Useful to audit that declared dependencies match real usage.
 # -----------------------------------------------------------------------------
 function(module_deps_export_includes outfile)
-  get_property(_modules GLOBAL PROPERTY MODULE_DEPS_MODULES)
+  # args: [NAMESPACE <ns>]
+  set(_nsarg "")
+  set(_rest ${ARGN})
+  list(FIND _rest "NAMESPACE" _nsi)
+  if(NOT _nsi EQUAL -1)
+    math(EXPR _nsv "${_nsi}+1")
+    list(GET _rest ${_nsv} _nsarg)
+  endif()
+
+  if(NOT "${_nsarg}" STREQUAL "")
+    set(_ns "${_nsarg}")
+  elseif(NOT "${MODULE_DEPS_NAMESPACE}" STREQUAL "")
+    set(_ns "${MODULE_DEPS_NAMESPACE}")
+  else()
+    get_property(_nslist GLOBAL PROPERTY MODULE_DEPS_NS_LIST)
+    list(LENGTH _nslist _nscount)
+    if(_nscount GREATER 1)
+      message(FATAL_ERROR "module_deps_export_includes: multiple namespaces present; pass NAMESPACE <ns>")
+    endif()
+    list(GET _nslist 0 _nk0)
+    get_property(_ns GLOBAL PROPERTY "MODULE_DEPS_NSNAME_${_nk0}")
+  endif()
+  set(MODULE_DEPS_NAMESPACE "${_ns}")
+  _module_deps_ns_key(_nk "${_ns}")
+  get_property(_modules GLOBAL PROPERTY "MODULE_DEPS_MODULES_${_nk}")
 
   set(_json "{\n  \"modules\": [")
   set(_first_mod TRUE)

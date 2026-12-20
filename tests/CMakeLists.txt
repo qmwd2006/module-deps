@@ -113,3 +113,11 @@ add_test(NAME linkdirs_install
     -DPREFIX=${CMAKE_BINARY_DIR}/linkdirs-prefix
     -DROOT=${CMAKE_SOURCE_DIR}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/linkdirs_install_test.cmake)
+
+add_test(NAME monorepo
+  COMMAND ${CMAKE_COMMAND}
+    -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/monorepo
+    -DBUILD_DIR=${CMAKE_BINARY_DIR}/monorepo-build
+    -DPREFIX=${CMAKE_BINARY_DIR}/monorepo-prefix
+    -DROOT=${CMAKE_SOURCE_DIR}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/monorepo_test.cmake)

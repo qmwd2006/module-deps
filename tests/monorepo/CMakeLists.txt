@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.20)
+project(mono CXX)
+if(NOT DEFINED MODULE_DEPS_REPO_ROOT)
+  message(FATAL_ERROR "MODULE_DEPS_REPO_ROOT is required")
+endif()
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+include("${MODULE_DEPS_REPO_ROOT}/cmake/module_deps.cmake")
+
+add_subdirectory(alpha)
+add_subdirectory(beta)
