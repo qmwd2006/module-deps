@@ -245,6 +245,16 @@ ctest --test-dir build --output-on-failure
 ./build.sh --no-strict                  # 关闭 STRICT_PUBLIC_HEADERS 检查
 ```
 
+或用 CMake Presets（`CMakePresets.json`）：
+
+```bash
+cmake --preset default && cmake --build --preset default -j && ctest --preset default
+cmake --preset debug          # Debug
+cmake --preset no-strict      # 关闭严格头检查
+```
+
+CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后运行 `./build.sh --clean` 并校验 presets。
+
 `tests/` 下的用例验证可见性规则：
 
 | 用例 | 期望 | 说明 |
