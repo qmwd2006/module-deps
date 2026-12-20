@@ -160,3 +160,10 @@ add_test(NAME scan_cache_prune
     -DBIN=${CMAKE_BINARY_DIR}/scan-cache-prune
     -DROOT=${CMAKE_SOURCE_DIR}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/scan_cache_prune_test.cmake)
+
+add_test(NAME computed_include
+  COMMAND ${CMAKE_COMMAND}
+    -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/cases/computed_include
+    -DBIN=${CMAKE_BINARY_DIR}/computed-include-build
+    -DROOT=${CMAKE_SOURCE_DIR}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/computed_include_test.cmake)
