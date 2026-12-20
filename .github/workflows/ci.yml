@@ -52,6 +52,31 @@ jobs:
                 -DBIN="$PWD/build/consumer-package" \
                 -P tests/package_consumer_test.cmake
 
+  simple1-presets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ ccache libgtest-dev g++-aarch64-linux-gnu
+
+      - name: Native preset build + tests
+        working-directory: examples/simple1
+        run: |
+          cmake --list-presets
+          cmake --preset x86_64-native
+          cmake --build --preset x86_64-native -j
+          ctest --preset x86_64-native
+
+      - name: Cross aarch64 preset build
+        working-directory: examples/simple1
+        run: |
+          cmake --preset aarch64-cross
+          cmake --build --preset aarch64-cross -j
+          file build/aarch64/release/code_bin_b1 | grep -q "ARM aarch64"
+
   # P4: compile the same code for x86_64 and aarch64 (build-only cross job).
   arch-build:
     runs-on: ubuntu-latest
