@@ -6,14 +6,18 @@ include("${ROOT}/cmake/module_deps.cmake")
 
 # default namespace: sanitized target name
 set(MODULE_DEPS_NAMESPACE "")
-_module_deps_target_name(_t1 "code/tools/t1")
+_module_deps_plain_target(_t1 "code/tools/t1")
 if(NOT _t1 STREQUAL "code_tools_t1")
   message(FATAL_ERROR "default target name = '${_t1}'")
+endif()
+_module_deps_target_lookup(_lt1 "code/tools/t1")
+if(NOT _lt1 STREQUAL "code_tools_t1")
+  message(FATAL_ERROR "lookup fallback = '${_lt1}'")
 endif()
 
 # namespaced target name uses <ns>__ prefix
 set(MODULE_DEPS_NAMESPACE "alpha")
-_module_deps_target_name(_t2 "util")
+_module_deps_plain_target(_t2 "util")
 if(NOT _t2 STREQUAL "alpha__util")
   message(FATAL_ERROR "namespaced target name = '${_t2}'")
 endif()

@@ -1,0 +1,22 @@
+cmake_minimum_required(VERSION 3.20)
+project(case_name_collision CXX)
+if(NOT DEFINED MODULE_DEPS_REPO_ROOT)
+  message(FATAL_ERROR "MODULE_DEPS_REPO_ROOT is required")
+endif()
+set(CMAKE_CXX_STANDARD 17)
+set(MODULE_DEPS_SOURCE_ROOT "${MODULE_DEPS_REPO_ROOT}" CACHE PATH "" FORCE)
+include("${MODULE_DEPS_REPO_ROOT}/cmake/module_deps.cmake")
+
+# These two module paths sanitize to the same plain target name.
+module_deps(tests/fixtures/col/a/b_c)
+module_deps(tests/fixtures/col/a_b/c)
+
+_module_deps_target_lookup(_t1 "tests/fixtures/col/a/b_c")
+_module_deps_target_lookup(_t2 "tests/fixtures/col/a_b/c")
+if(_t1 STREQUAL _t2)
+  message(FATAL_ERROR "collision not disambiguated: both map to '${_t1}'")
+endif()
+if(NOT TARGET "${_t1}" OR NOT TARGET "${_t2}")
+  message(FATAL_ERROR "disambiguated targets missing: ${_t1} / ${_t2}")
+endif()
+message(STATUS "OK: collision resolved: ${_t1} vs ${_t2}")

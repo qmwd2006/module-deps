@@ -249,7 +249,7 @@ module_deps_export_includes("${CMAKE_BINARY_DIR}/module-includes.json")
 - 模块依赖自身（`A -> A`）；
 - 循环依赖（`A -> B -> A`）；
 - 把可执行模块当作依赖（可执行文件不可被链接）；
-- target 名碰撞（如 `a/b_c` 与 `a_b/c` 归一后同名）。
+- target 名碰撞（如 `a/b_c` 与 `a_b/c` 归一后同名）会自动消歧为 `..._<hash>` 并打印提示，不再报错。
 
 ## 顺序无关
 
@@ -319,7 +319,7 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `neg_exe_dep` | 配置失败 | 依赖可执行模块被拒绝 |
 | `neg_relative_bypass_check` | 配置失败 | 相对路径绕过 include 路径被 `module_deps_check()` 捕获 |
 | `neg_public_header_leak` | 配置失败 | 公共头 include 依赖头，被严格检查拒绝 |
-| `neg_name_collision` | 配置失败 | 两个模块归一后 target 名冲突被拒绝 |
+| `name_collision` | 通过 | `a/b_c` 与 `a_b/c` 归一冲突自动消歧（`..._<hash>`），两库均构建 |
 | `neg_options_headeronly` | 配置失败 | 纯头文件模块设置编译选项被拒绝 |
 | `neg_options_include_dirs` | 配置失败 | `INCLUDE_DIRS` 被拒绝（include 根固定） |
 | `neg_c_language` | 配置失败 | 有 `.c` 但未启用 C 语言时清晰报错 |
@@ -328,7 +328,7 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `proto_install` | 通过 | protobuf 包安装后由 `find_dependency(protobuf CONFIG)` 消费成功 |
 | `linkdirs_install` | 通过 | `LINK_DIRS` 不泄漏绝对路径进导出包 |
 | `monorepo` | 通过 | 两组件同名模块在各自命名空间共存、独立构建/安装；合并依赖图与 include 报告包含两个命名空间 |
-| `unit_helpers` | 通过 | `_module_deps_target_name`/`_module_deps_ns_key` 单元校验 |
+| `unit_helpers` | 通过 | `_module_deps_plain_target`/`_module_deps_target_lookup`/`_module_deps_ns_key` 单元校验 |
 | `scan_cache` | 通过 | 第二次 configure 命中 include 扫描缓存（hits > 0） |
 | `install_export` | 通过 | 安装后 `find_package` 消费成功，且非传递隔离仍成立 |
 | `graph_export` | 通过 | 依赖图 JSON/DOT/Mermaid 结构与边正确（10 模块） |
