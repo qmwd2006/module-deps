@@ -94,7 +94,31 @@ CMake 结构、模块依赖、编译选项变化后重新执行：
 - **V1 结构**：linked resources 与源码顶层目录一致、类型正确；`kind="src"` 与目录集合一致；include 路径存在；无重复 link/macro；必要 nature/builder 存在。
 - **V2 参数保真**：`compile_commands.json` 中每个 `-I/-isystem/-iquote` 都出现在 `.cproject`；每个 `-D` 的名称/值一致；每个被编译源文件都被 source entry 覆盖。
 
-Eclipse 真正导入/索引/F3 属于 V3/V4，见上文限制，不在普通 CI 中执行。
+Eclipse 真正导入/索引/F3 属于 V3/V4：V3 在独立 CI job 中执行（见下），V4 需人工或 nightly。
+
+## V3：GitHub Actions 无头验证
+
+`.github/workflows/ci.yml` 的 `eclipse-headless` job 会：
+
+1. 安装 JDK 21，下载固定版本 **Eclipse IDE for C/C++ Developers 2025-12 R**（`actions/cache` 缓存 ~400MB）；
+2. `./build.sh --clean --no-test --eclipse` 生成工程；
+3. 运行 `scripts/verify_eclipse_headless.sh`：
+   - `org.eclipse.cdt.managedbuilder.core.headlessbuild -import` 导入工程；
+   - 断言 workspace 中生成项目元数据；
+   - 尝试 `-build`：若因 Makefile/外部 builder 项目不受 managed build 支持而失败，记录 warning（import 仍算通过）；真实构建错误则失败；
+4. 失败时上传 `eclipse-ws` 日志。
+
+本地可直接：
+
+```bash
+scripts/verify_eclipse_headless.sh \
+  --eclipse-home /path/to/eclipse \
+  --project-dir .eclipse \
+  --workspace /tmp/eclipse-ws \
+  --name module-deps --build
+```
+
+注意：V3 验证的是 **Eclipse 能加载生成的 `.project/.cproject`**；索引/F3 仍属 V4，建议人工或 nightly 用 Xvfb/SWTBot。
 
 ## 排错
 

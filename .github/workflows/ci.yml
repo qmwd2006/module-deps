@@ -26,3 +26,61 @@ jobs:
           cmake --preset debug
           cmake --build --preset debug -j 2
           cmake --preset no-strict
+
+  # V3: load the generated Eclipse CDT project with a real Eclipse install.
+  eclipse-headless:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install toolchain and Eclipse runtime libs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            cmake g++ ccache protobuf-compiler libprotobuf-dev libgtest-dev libbenchmark-dev \
+            xvfb libgtk-3-0 libglib2.0-0 libx11-xcb1 libxcb1 libxrender1 libxtst6 libxi6 libnss3 libgbm1
+
+      - name: Cache Eclipse C/C++ IDE
+        id: eclipse-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/eclipse-cpp
+          key: eclipse-cpp-2025-12-R-linux-x86_64
+
+      - name: Download Eclipse C/C++ IDE
+        if: steps.eclipse-cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fL --retry 3 --retry-delay 5 -o "$RUNNER_TEMP/eclipse.tar.gz" \
+            https://download.eclipse.org/technology/epp/downloads/release/2025-12/R/eclipse-cpp-2025-12-R-linux-gtk-x86_64.tar.gz
+          mkdir -p "$RUNNER_TEMP/eclipse-cpp"
+          tar -xzf "$RUNNER_TEMP/eclipse.tar.gz" -C "$RUNNER_TEMP/eclipse-cpp" --strip-components=1
+          rm -f "$RUNNER_TEMP/eclipse.tar.gz"
+
+      - name: Build project and generate Eclipse project
+        run: ./build.sh --clean --no-test --eclipse --eclipse-dir "$RUNNER_TEMP/eclipse-project"
+
+      - name: Verify Eclipse headless import/build
+        env:
+          ECLIPSE_VM: ${{ env.JAVA_HOME }}/bin/java
+        run: |
+          scripts/verify_eclipse_headless.sh \
+            --eclipse-home "$RUNNER_TEMP/eclipse-cpp" \
+            --project-dir "$RUNNER_TEMP/eclipse-project" \
+            --workspace "$RUNNER_TEMP/eclipse-ws" \
+            --name module-deps \
+            --build \
+            --clean-workspace
+
+      - name: Upload Eclipse logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eclipse-headless-logs
+          path: ${{ runner.temp }}/eclipse-ws
+
