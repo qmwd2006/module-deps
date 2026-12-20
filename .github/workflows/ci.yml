@@ -48,7 +48,7 @@ jobs:
 
       - name: Cache Eclipse C/C++ IDE
         id: eclipse-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/eclipse-cpp
           key: eclipse-cpp-2025-12-R-linux-x86_64
@@ -56,11 +56,34 @@ jobs:
       - name: Download Eclipse C/C++ IDE
         if: steps.eclipse-cache.outputs.cache-hit != 'true'
         run: |
-          curl -fL --retry 3 --retry-delay 5 -o "$RUNNER_TEMP/eclipse.tar.gz" \
-            https://download.eclipse.org/technology/epp/downloads/release/2025-12/R/eclipse-cpp-2025-12-R-linux-gtk-x86_64.tar.gz
+          set -euo pipefail
+          URLS=(
+            "https://download.eclipse.org/technology/epp/downloads/release/2025-12/R/eclipse-cpp-2025-12-R-linux-gtk-x86_64.tar.gz"
+            "https://mirrors.aliyun.com/eclipse/technology/epp/downloads/release/2025-12/R/eclipse-cpp-2025-12-R-linux-gtk-x86_64.tar.gz"
+          )
+          TAR="$RUNNER_TEMP/eclipse.tar.gz"
+          ok=0
+          for u in "${URLS[@]}"; do
+            echo "Trying $u"
+            if curl -fL --retry 5 --retry-all-errors --retry-delay 5 \
+                 --connect-timeout 30 --max-time 600 -o "$TAR" "$u"; then
+              ok=1
+              break
+            fi
+            rm -f "$TAR"
+          done
+          [[ "$ok" -eq 1 && -s "$TAR" ]] || { echo "Eclipse download failed" >&2; exit 1; }
           mkdir -p "$RUNNER_TEMP/eclipse-cpp"
-          tar -xzf "$RUNNER_TEMP/eclipse.tar.gz" -C "$RUNNER_TEMP/eclipse-cpp" --strip-components=1
-          rm -f "$RUNNER_TEMP/eclipse.tar.gz"
+          tar -xzf "$TAR" -C "$RUNNER_TEMP/eclipse-cpp" --strip-components=1
+          rm -f "$TAR"
+          test -x "$RUNNER_TEMP/eclipse-cpp/eclipse"
+
+      - name: Save Eclipse cache
+        if: steps.eclipse-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/eclipse-cpp
+          key: eclipse-cpp-2025-12-R-linux-x86_64
 
       - name: Build project and generate Eclipse project
         run: ./build.sh --clean --no-test --eclipse --eclipse-dir "$RUNNER_TEMP/eclipse-project"
