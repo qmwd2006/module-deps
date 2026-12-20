@@ -6,6 +6,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_DIR="${BUILD_DIR:-${ROOT}/build}"
 BUILD_TYPE="${BUILD_TYPE:-Release}"
 JOBS="${JOBS:-$(nproc 2>/dev/null || echo 4)}"
+STRICT="${MODULE_DEPS_STRICT_HEADERS:-ON}"
 
 usage() {
   cat <<'EOF'
@@ -14,12 +15,13 @@ Usage: ./build.sh [options]
   -c, --clean           Remove the build directory first
   -t, --type <TYPE>     CMake build type (default: Release, or $BUILD_TYPE)
   -j, --jobs <N>        Parallel build jobs (default: nproc, or $JOBS)
+      --no-strict       Disable the STRICT_PUBLIC_HEADERS configure-time check
       --no-test         Skip ctest
       --test-only       Run tests only (skip configure/build)
   -i, --install <DIR>   cmake --install into <DIR> after a successful build
   -h, --help            Show this help
 
-Environment overrides: BUILD_DIR, BUILD_TYPE, JOBS
+Environment overrides: BUILD_DIR, BUILD_TYPE, JOBS, MODULE_DEPS_STRICT_HEADERS
 EOF
 }
 
@@ -34,6 +36,7 @@ while [[ $# -gt 0 ]]; do
     -t|--type)    BUILD_TYPE="${2:?--type needs a value}"; shift 2 ;;
     -j|--jobs)    JOBS="${2:?--jobs needs a value}"; shift 2 ;;
     --no-test)    RUN_TEST=0; shift ;;
+    --no-strict)  STRICT=OFF; shift ;;
     --test-only)  TEST_ONLY=1; shift ;;
     -i|--install) INSTALL_DIR="${2:?--install needs a directory}"; shift 2 ;;
     -h|--help)    usage; exit 0 ;;
@@ -47,8 +50,10 @@ if [[ "${CLEAN}" == "1" ]]; then
 fi
 
 if [[ "${TEST_ONLY}" == "0" ]]; then
-  echo "==> Configure (build type: ${BUILD_TYPE})"
-  cmake -S "${ROOT}" -B "${BUILD_DIR}" -DCMAKE_BUILD_TYPE="${BUILD_TYPE}"
+  echo "==> Configure (build type: ${BUILD_TYPE}, strict headers: ${STRICT})"
+  cmake -S "${ROOT}" -B "${BUILD_DIR}" \
+    -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
+    -DMODULE_DEPS_STRICT_HEADERS="${STRICT}"
   echo "==> Build (jobs: ${JOBS})"
   cmake --build "${BUILD_DIR}" -j "${JOBS}"
 fi

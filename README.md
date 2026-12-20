@@ -140,6 +140,8 @@ module_deps_check()
 module_deps_check(STRICT_PUBLIC_HEADERS)   # inc/ 下的头文件不得 include 任何其他模块（含已声明依赖）
 ```
 
+> 本示例主工程**默认开启严格模式**：`option(MODULE_DEPS_STRICT_HEADERS ... ON)` → 配置期执行 `module_deps_check(STRICT_PUBLIC_HEADERS)`。`build.sh` 默认传 `ON`，可用 `--no-strict` 关闭；`neg_public_header_leak` 用例证明泄漏的公共头会被拒绝。
+
 ### 安装与导出
 
 调用 `module_deps_install()` 后即可 `cmake --install`，把全部模块打包成标准 CMake 包：
@@ -237,9 +239,10 @@ ctest --test-dir build --output-on-failure
 或直接用脚本：
 
 ```bash
-./build.sh                              # configure + build + ctest
+./build.sh                              # configure + build + ctest（默认严格头检查）
 ./build.sh --clean -i /tmp/prefix       # 清理后构建测试，再安装到 /tmp/prefix
 ./build.sh --test-only                  # 仅跑测试
+./build.sh --no-strict                  # 关闭 STRICT_PUBLIC_HEADERS 检查
 ```
 
 `tests/` 下的用例验证可见性规则：

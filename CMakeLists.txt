@@ -24,7 +24,15 @@ module_deps(code/bin/b1   code/tools/t1 code/tools/t2)
 module_deps(code/bin/b2   code/tools/t3 code/libs/l2 code/infra/i1)
 
 # Configure-time static check: no include may reach a non-declared module.
-module_deps_check()
+# Strict mode also forbids public headers (inc/) from including any other module.
+option(MODULE_DEPS_STRICT_HEADERS
+  "Fail if a module's public header includes another module's header" ON)
+if(MODULE_DEPS_STRICT_HEADERS)
+  message(STATUS "module_deps: enforcing STRICT_PUBLIC_HEADERS (public headers self-contained)")
+  module_deps_check(STRICT_PUBLIC_HEADERS)
+else()
+  module_deps_check()
+endif()
 
 # Install + export as package <PROJECT_NAME> (find_package/module_deps_example).
 module_deps_install()
