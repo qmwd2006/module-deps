@@ -224,7 +224,7 @@ module_deps_export_includes("${CMAKE_BINARY_DIR}/module-includes.json")
 {"module":"code/tools/t2","declared":["code/tools/t1"],"actual":["code/tools/t1"],"undeclared":[],"unused":[]}
 ```
 
-`includes_export` 用例校验：i1 无 include、t1→i1、t2→t1、b1→{t1,t2}，且 `undeclared`/`unused` 均为空。
+`includes_export` 用例校验：i1 无 include、t1→i1、t2→t1、b1→{t1,t2}，且 `undeclared`/`unused` 均为空。多命名空间且不传 `NAMESPACE` 时合并导出，每条加 `"namespace"` 字段（`monorepo` 用例验证）。
 
 ## 可见性规则（由编译器强制）
 
@@ -325,7 +325,7 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `neg_auto_check` | 配置失败 | 未显式调用 `module_deps_check()` 也会在 finalize 自动检查 |
 | `proto_install` | 通过 | protobuf 包安装后由 `find_dependency(protobuf CONFIG)` 消费成功 |
 | `linkdirs_install` | 通过 | `LINK_DIRS` 不泄漏绝对路径进导出包 |
-| `monorepo` | 通过 | 两组件同名模块在各自命名空间共存、独立构建/安装；合并依赖图包含两个命名空间 |
+| `monorepo` | 通过 | 两组件同名模块在各自命名空间共存、独立构建/安装；合并依赖图与 include 报告包含两个命名空间 |
 | `unit_helpers` | 通过 | `_module_deps_target_name`/`_module_deps_ns_key` 单元校验 |
 | `install_export` | 通过 | 安装后 `find_package` 消费成功，且非传递隔离仍成立 |
 | `graph_export` | 通过 | 依赖图 JSON/DOT/Mermaid 结构与边正确（10 模块） |

@@ -13,3 +13,4 @@ add_subdirectory(beta)
 # Combined export across both namespaces (no NAMESPACE filter).
 module_deps_export_graph("${CMAKE_BINARY_DIR}/all-graph.json")
 module_deps_export_graph("${CMAKE_BINARY_DIR}/all-graph.mmd" MERMAID)
+module_deps_export_includes("${CMAKE_BINARY_DIR}/all-includes.json")
