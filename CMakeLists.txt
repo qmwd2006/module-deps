@@ -13,6 +13,9 @@ endif()
 
 project(module_deps_example VERSION 1.0 LANGUAGES CXX)
 
+# emit compile_commands.json (used by the Eclipse project generator / clangd)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)

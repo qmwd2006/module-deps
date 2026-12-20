@@ -26,12 +26,20 @@
       "inherits": "default",
       "binaryDir": "${sourceDir}/build-no-strict",
       "cacheVariables": { "MODULE_DEPS_STRICT_HEADERS": "OFF" }
+    },
+    {
+      "name": "eclipse",
+      "displayName": "Release + Eclipse project (compile_commands.json)",
+      "inherits": "default",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": { "CMAKE_EXPORT_COMPILE_COMMANDS": "ON" }
     }
   ],
   "buildPresets": [
     { "name": "default", "configurePreset": "default" },
     { "name": "debug", "configurePreset": "debug" },
-    { "name": "no-strict", "configurePreset": "no-strict" }
+    { "name": "no-strict", "configurePreset": "no-strict" },
+    { "name": "eclipse", "configurePreset": "eclipse" }
   ],
   "testPresets": [
     {

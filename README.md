@@ -306,6 +306,8 @@ ctest --test-dir build --output-on-failure
 ./build.sh --test-only                  # 仅跑测试
 ./build.sh --no-strict                  # 关闭 STRICT_PUBLIC_HEADERS 检查
 ./build.sh --no-ccache                  # 关闭 ccache（即使已安装）
+./build.sh --eclipse                    # 生成 Eclipse CDT 工程（默认 <repo>/.eclipse）
+./build.sh --eclipse --eclipse-dir DIR  # 指定 Eclipse 工程目录
 ```
 
 ccache：`module_deps` 包含即生效（默认 `MODULE_DEPS_USE_CCACHE=ON`），所有 include 它的项目（含测试子工程）都用 ccache；`--no-ccache` 或 `-DMODULE_DEPS_USE_CCACHE=OFF` 关闭。
@@ -379,6 +381,21 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `bench_case` | 通过 | `module_deps_bench` 生成 Google Benchmark 可执行 |
 | `unity_build` | 通过 | `module_deps_options(UNITY ON)` 实际启用 Unity 编译 |
 | `new_module_script` | 通过 | 脚本创建模块并在 `module_deps_check()` 前插入声明 |
+| `eclipse_project` | 通过 | 从 `compile_commands.json` 生成 `.project/.cproject`，树形链接与 include/define 校验通过 |
+
+## Eclipse 工程
+
+CMake 自带的 Eclipse 生成器以 build 目录为工程根且对 target 级 include 支持不完整。本项目改为由 `compile_commands.json` 生成：
+
+```bash
+./build.sh --eclipse                      # -> <repo>/.eclipse（gitignore）
+./build.sh --eclipse --eclipse-dir DIR    # 指定工程文件目录
+```
+
+- 工程用 linked resources 镜像源码树（`code/`、`tests/`、`cmake/` …）；
+- include/define/std 全部来自真实编译命令，含模块 `inc/`、protobuf gen 目录与编译器内置宏；
+- 生成器：`scripts/gen_eclipse.cmake`（模板 `cmake/eclipse/*.in`）；
+- 详见 [docs/eclipse.md](docs/eclipse.md)。
 
 ## 目录结构
 
@@ -397,6 +414,9 @@ code/bin/b1/src/main.cpp       # depends t1, t2
 code/bin/b2/src/main.cpp       # depends t3, l2, i1
 code/third_party/json/inc      # nlohmann/json 单头（header-only 模块）
 scripts/new_module.sh          # 模块脚手架
+scripts/gen_eclipse.cmake      # Eclipse CDT 工程生成器
+cmake/eclipse/{project,cproject}.in  # Eclipse 工程模板
+docs/eclipse.md                # Eclipse 使用说明
 tests/                         # 用例
 ```
 

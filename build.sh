@@ -20,17 +20,22 @@ Usage: ./build.sh [options]
       --no-ccache       Disable ccache even if installed
       --no-test         Skip ctest
       --test-only       Run tests only (skip configure/build)
+      --eclipse         Generate an Eclipse CDT project from compile_commands.json
+      --eclipse-dir DIR Eclipse project directory (default: <repo>/.eclipse)
   -i, --install <DIR>   cmake --install into <DIR> after a successful build
   -h, --help            Show this help
 
 Environment overrides: BUILD_DIR, BUILD_TYPE, JOBS,
-                       MODULE_DEPS_STRICT_HEADERS, MODULE_DEPS_USE_CCACHE
+                       MODULE_DEPS_STRICT_HEADERS, MODULE_DEPS_USE_CCACHE,
+                       ECLIPSE_DIR
 EOF
 }
 
 CLEAN=0
 RUN_TEST=1
 TEST_ONLY=0
+ECLIPSE=0
+ECLIPSE_DIR="${ECLIPSE_DIR:-}"
 INSTALL_DIR=""
 
 while [[ $# -gt 0 ]]; do
@@ -42,6 +47,8 @@ while [[ $# -gt 0 ]]; do
     --no-strict)  STRICT=OFF; shift ;;
     --no-ccache)  CCACHE_OPT=OFF; shift ;;
     --test-only)  TEST_ONLY=1; shift ;;
+    --eclipse)    ECLIPSE=1; shift ;;
+    --eclipse-dir) ECLIPSE=1; ECLIPSE_DIR="${2:?--eclipse-dir needs a value}"; shift 2 ;;
     -i|--install) INSTALL_DIR="${2:?--install needs a directory}"; shift 2 ;;
     -h|--help)    usage; exit 0 ;;
     *) echo "build.sh: unknown option '$1'" >&2; usage >&2; exit 2 ;;
@@ -57,6 +64,7 @@ if [[ "${TEST_ONLY}" == "0" ]]; then
   echo "==> Configure (build type: ${BUILD_TYPE}, strict headers: ${STRICT}, ccache: ${CCACHE_OPT})"
   cmake -S "${ROOT}" -B "${BUILD_DIR}" \
     -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
+    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
     -DMODULE_DEPS_STRICT_HEADERS="${STRICT}" \
     -DMODULE_DEPS_USE_CCACHE="${CCACHE_OPT}"
   echo "==> Build (jobs: ${JOBS})"
@@ -66,6 +74,32 @@ fi
 if [[ "${RUN_TEST}" == "1" ]]; then
   echo "==> Test"
   ctest --test-dir "${BUILD_DIR}" --output-on-failure
+fi
+
+if [[ "${ECLIPSE}" == "1" ]]; then
+  if [[ -z "${ECLIPSE_DIR}" ]]; then
+    ECLIPSE_DIR="${ROOT}/.eclipse"
+  fi
+  mkdir -p "${ECLIPSE_DIR}"
+  ECLIPSE_DIR="$(cd "${ECLIPSE_DIR}" && pwd)"
+  _cxx="${CXX:-c++}"
+  _cc="${CC:-cc}"
+  if [[ -f "${BUILD_DIR}/CMakeCache.txt" ]]; then
+    _v="$(sed -n 's/^CMAKE_CXX_COMPILER:[^=]*=//p' "${BUILD_DIR}/CMakeCache.txt" | head -1)"
+    [[ -n "${_v}" ]] && _cxx="${_v}"
+    _v="$(sed -n 's/^CMAKE_C_COMPILER:[^=]*=//p' "${BUILD_DIR}/CMakeCache.txt" | head -1)"
+    [[ -n "${_v}" ]] && _cc="${_v}"
+  fi
+  echo "==> Eclipse project -> ${ECLIPSE_DIR}"
+  cmake \
+    -DSOURCE_DIR="${ROOT}" \
+    -DBUILD_DIR="${BUILD_DIR}" \
+    -DPROJECT_DIR="${ECLIPSE_DIR}" \
+    -DNAME="$(basename "${ROOT}")" \
+    -DCXX="${_cxx}" \
+    -DCC="${_cc}" \
+    -DBUILD_ARGUMENTS="--build ${BUILD_DIR} -j ${JOBS}" \
+    -P "${ROOT}/scripts/gen_eclipse.cmake"
 fi
 
 if [[ -n "${INSTALL_DIR}" ]]; then
