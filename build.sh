@@ -7,6 +7,7 @@ BUILD_DIR="${BUILD_DIR:-${ROOT}/build}"
 BUILD_TYPE="${BUILD_TYPE:-Release}"
 JOBS="${JOBS:-$(nproc 2>/dev/null || echo 4)}"
 STRICT="${MODULE_DEPS_STRICT_HEADERS:-ON}"
+CCACHE_OPT="${MODULE_DEPS_USE_CCACHE:-ON}"
 
 usage() {
   cat <<'EOF'
@@ -16,12 +17,14 @@ Usage: ./build.sh [options]
   -t, --type <TYPE>     CMake build type (default: Release, or $BUILD_TYPE)
   -j, --jobs <N>        Parallel build jobs (default: nproc, or $JOBS)
       --no-strict       Disable the STRICT_PUBLIC_HEADERS configure-time check
+      --no-ccache       Disable ccache even if installed
       --no-test         Skip ctest
       --test-only       Run tests only (skip configure/build)
   -i, --install <DIR>   cmake --install into <DIR> after a successful build
   -h, --help            Show this help
 
-Environment overrides: BUILD_DIR, BUILD_TYPE, JOBS, MODULE_DEPS_STRICT_HEADERS
+Environment overrides: BUILD_DIR, BUILD_TYPE, JOBS,
+                       MODULE_DEPS_STRICT_HEADERS, MODULE_DEPS_USE_CCACHE
 EOF
 }
 
@@ -37,6 +40,7 @@ while [[ $# -gt 0 ]]; do
     -j|--jobs)    JOBS="${2:?--jobs needs a value}"; shift 2 ;;
     --no-test)    RUN_TEST=0; shift ;;
     --no-strict)  STRICT=OFF; shift ;;
+    --no-ccache)  CCACHE_OPT=OFF; shift ;;
     --test-only)  TEST_ONLY=1; shift ;;
     -i|--install) INSTALL_DIR="${2:?--install needs a directory}"; shift 2 ;;
     -h|--help)    usage; exit 0 ;;
@@ -50,10 +54,11 @@ if [[ "${CLEAN}" == "1" ]]; then
 fi
 
 if [[ "${TEST_ONLY}" == "0" ]]; then
-  echo "==> Configure (build type: ${BUILD_TYPE}, strict headers: ${STRICT})"
+  echo "==> Configure (build type: ${BUILD_TYPE}, strict headers: ${STRICT}, ccache: ${CCACHE_OPT})"
   cmake -S "${ROOT}" -B "${BUILD_DIR}" \
     -DCMAKE_BUILD_TYPE="${BUILD_TYPE}" \
-    -DMODULE_DEPS_STRICT_HEADERS="${STRICT}"
+    -DMODULE_DEPS_STRICT_HEADERS="${STRICT}" \
+    -DMODULE_DEPS_USE_CCACHE="${CCACHE_OPT}"
   echo "==> Build (jobs: ${JOBS})"
   cmake --build "${BUILD_DIR}" -j "${JOBS}"
 fi

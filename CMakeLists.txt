@@ -1,4 +1,16 @@
 cmake_minimum_required(VERSION 3.20)
+
+# Optional ccache: use it as the compiler launcher when available (default ON).
+option(MODULE_DEPS_USE_CCACHE "Use ccache for compilation when available" ON)
+find_program(CCACHE_PROGRAM ccache)
+if(MODULE_DEPS_USE_CCACHE AND CCACHE_PROGRAM AND NOT CMAKE_CXX_COMPILER_LAUNCHER)
+  set(CMAKE_C_COMPILER_LAUNCHER   "${CCACHE_PROGRAM}")
+  set(CMAKE_CXX_COMPILER_LAUNCHER "${CCACHE_PROGRAM}")
+  message(STATUS "module_deps: using ccache (${CCACHE_PROGRAM})")
+elseif(MODULE_DEPS_USE_CCACHE AND NOT CCACHE_PROGRAM)
+  message(STATUS "module_deps: ccache requested but not found; building without it")
+endif()
+
 project(module_deps_example VERSION 1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)

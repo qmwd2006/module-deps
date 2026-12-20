@@ -242,11 +242,14 @@ ctest --test-dir build --output-on-failure
 或直接用脚本：
 
 ```bash
-./build.sh                              # configure + build + ctest（默认严格头检查）
+./build.sh                              # configure + build + ctest（默认严格头检查 + ccache）
 ./build.sh --clean -i /tmp/prefix       # 清理后构建测试，再安装到 /tmp/prefix
 ./build.sh --test-only                  # 仅跑测试
 ./build.sh --no-strict                  # 关闭 STRICT_PUBLIC_HEADERS 检查
+./build.sh --no-ccache                  # 关闭 ccache（即使已安装）
 ```
+
+ccache：若 PATH 中有 `ccache`，配置期自动设 `CMAKE_C(XX)_COMPILER_LAUNCHER`（`MODULE_DEPS_USE_CCACHE` 默认 `ON`）；`--no-ccache` 或 `-DMODULE_DEPS_USE_CCACHE=OFF` 可关闭。
 
 或用 CMake Presets（`CMakePresets.json`）：
 
