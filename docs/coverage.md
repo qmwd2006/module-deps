@@ -30,14 +30,15 @@ sudo apt install gcovr # Debian/Ubuntu
 
 ```text
 build/<arch>/coverage/coverage/
-├── coverage.txt       # 文本汇总
-├── coverage.xml       # Cobertura XML（CI 用）
-└── index.html         # HTML 详情
+├── coverage.txt           # 行覆盖率文本汇总
+├── coverage-branches.txt  # 分支覆盖率文本汇总
+├── coverage.xml           # Cobertura XML（含 line-rate / branch-rate）
+└── index.html             # HTML 详情（含分支覆盖率）
 ```
 
 ## 覆盖范围
 
-`--coverage` 只运行能直接覆盖 `code/` 与 `ft/` 的测试：
+`--coverage` 生成**行覆盖率与分支覆盖率**，只运行能直接覆盖 `code/` 与 `ft/` 的测试：
 
 - `run_b1` / `run_b2`
 - `ctest -L ft`（GTest 功能测试）

@@ -416,10 +416,10 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 
 ```bash
 ./build.sh --coverage
-# 输出 build/<arch>/coverage/coverage/{coverage.txt,coverage.xml,index.html}
+# 输出 build/<arch>/coverage/coverage/{coverage.txt,coverage-branches.txt,coverage.xml,index.html}
 ```
 
-覆盖率范围是 `code/` 与 `ft/`（运行 `run_b1`、`run_b2` 和 `ctest -L ft`）；完整集成测试仍用普通 `./build.sh --clean`。需要 `gcovr`。详见 [docs/coverage.md](docs/coverage.md)。
+覆盖率范围是 `code/` 与 `ft/`（行覆盖率 + 分支覆盖率）（运行 `run_b1`、`run_b2` 和 `ctest -L ft`）；完整集成测试仍用普通 `./build.sh --clean`。需要 `gcovr`。详见 [docs/coverage.md](docs/coverage.md)。
 
 ## 交叉编译与多变体
 

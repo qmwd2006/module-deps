@@ -66,6 +66,11 @@ gcovr --root "${ROOT}" \
   --filter "${ROOT}/code/.*" \
   --filter "${ROOT}/ft/.*" \
   --exclude "${ROOT}/build/.*" \
+  --txt-metric branch > "${OUT}/coverage-branches.txt"
+gcovr --root "${ROOT}" \
+  --filter "${ROOT}/code/.*" \
+  --filter "${ROOT}/ft/.*" \
+  --exclude "${ROOT}/build/.*" \
   --xml-pretty -o "${OUT}/coverage.xml"
 gcovr --root "${ROOT}" \
   --filter "${ROOT}/code/.*" \
@@ -73,9 +78,12 @@ gcovr --root "${ROOT}" \
   --exclude "${ROOT}/build/.*" \
   --html-details -o "${OUT}/index.html"
 
-echo "==> Coverage summary"
+echo "==> Line coverage"
 tail -20 "${OUT}/coverage.txt"
+echo "==> Branch coverage"
+tail -20 "${OUT}/coverage-branches.txt"
 echo "==> Wrote:"
 echo "    ${OUT}/coverage.txt"
+echo "    ${OUT}/coverage-branches.txt"
 echo "    ${OUT}/coverage.xml"
 echo "    ${OUT}/index.html"
