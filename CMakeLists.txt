@@ -13,9 +13,15 @@ include(module_deps)
 # modules it may include. Dependency must be named first, dependent after.
 # -----------------------------------------------------------------------------
 module_deps(code/infra/i1)
+module_deps(code/infra/i2)
+module_deps(code/infra/log code/infra/i2)
 module_deps(code/tools/t1 code/infra/i1)
 module_deps(code/tools/t2 code/tools/t1)
+module_deps(code/libs/l1  code/infra/i1)
+module_deps(code/libs/l2  code/infra/i1 code/libs/l1)
+module_deps(code/tools/t3 code/libs/l1 code/libs/l2 code/infra/log)
 module_deps(code/bin/b1   code/tools/t1 code/tools/t2)
+module_deps(code/bin/b2   code/tools/t3 code/libs/l2 code/infra/i1)
 
 # Configure-time static check: no include may reach a non-declared module.
 module_deps_check()
@@ -38,5 +44,8 @@ enable_testing()
 
 add_test(NAME run_b1 COMMAND code_bin_b1)
 set_tests_properties(run_b1 PROPERTIES PASS_REGULAR_EXPRESSION "10 11")
+
+add_test(NAME run_b2 COMMAND code_bin_b2)
+set_tests_properties(run_b2 PROPERTIES PASS_REGULAR_EXPRESSION "6 8 OK 13 5")
 
 add_subdirectory(tests)

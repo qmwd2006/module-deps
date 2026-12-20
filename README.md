@@ -26,13 +26,49 @@ include(module_deps)
 
 #       模块            依赖...
 module_deps(code/infra/i1)
+module_deps(code/infra/i2)
+module_deps(code/infra/log code/infra/i2)
 module_deps(code/tools/t1 code/infra/i1)
 module_deps(code/tools/t2 code/tools/t1)
+module_deps(code/libs/l1  code/infra/i1)
+module_deps(code/libs/l2  code/infra/i1 code/libs/l1)
+module_deps(code/tools/t3 code/libs/l1 code/libs/l2 code/infra/log)
 module_deps(code/bin/b1   code/tools/t1 code/tools/t2)
+module_deps(code/bin/b2   code/tools/t3 code/libs/l2 code/infra/i1)
 ```
 
 - 第一个参数是要定义的模块；
 - 其余参数是它**显式依赖**（允许 `#include`、允许链接）的模块。
+
+示例依赖图（含菱形 `l2 -> l1 -> i1` 且 `l2 -> i1`、多层链 `b2 -> t3 -> l2 -> l1 -> i1`）：
+
+```mermaid
+graph LR
+  i1[code/infra/i1]
+  i2[code/infra/i2]
+  log[code/infra/log]
+  t1[code/tools/t1]
+  t2[code/tools/t2]
+  l1[code/libs/l1]
+  l2[code/libs/l2]
+  t3[code/tools/t3]
+  b1[code/bin/b1]
+  b2[code/bin/b2]
+  log --> i2
+  t1 --> i1
+  t2 --> t1
+  l1 --> i1
+  l2 --> i1
+  l2 --> l1
+  t3 --> l1
+  t3 --> l2
+  t3 --> log
+  b1 --> t1
+  b1 --> t2
+  b2 --> t3
+  b2 --> l2
+  b2 --> i1
+```
 
 ### 外部/第三方依赖
 
@@ -221,6 +257,7 @@ ctest --test-dir build --output-on-failure
 | `protobuf` | 编译通过 | `proto/` 代码生成、公共头暴露、可执行程序链接运行（9） |
 | `json` | 编译通过 | 依赖 header-only 的 nlohmann/json 单头模块 |
 | `json_run` | 运行 | 输出 `{"hello":"world","n":42}` |
+| `run_b2` | 运行 | `b2` 输出 `6 8 OK 13 5`（多层+菱形依赖） |
 | `neg_transitive_i1` | 编译失败 | 只依赖 t2，却 include 间接依赖 i1 → `No such file`（两跳） |
 | `neg_transitive_t1` | 编译失败 | 只依赖 t2，却 include t2 的私有依赖 t1 → `No such file`（一跳） |
 | `neg_sibling_t2` | 编译失败 | 只依赖 t1，却 include 兄弟模块 t2 → `No such file` |
@@ -241,12 +278,19 @@ ctest --test-dir build --output-on-failure
 
 ```
 cmake/module_deps.cmake        # 核心函数
-CMakeLists.txt                 # 示例依赖图
-code/infra/i1/{inc,src}
+CMakeLists.txt                 # 示例依赖图（10 个模块）
+code/infra/i1/{inc,src}        # 基础数学
+code/infra/i2/{inc,src}        # 字符串
+code/infra/log/{inc,src}       # depends i2
 code/tools/t1/{inc,src}        # depends i1
 code/tools/t2/{inc,src}        # depends t1
+code/libs/l1/{inc,src}         # depends i1
+code/libs/l2/{inc,src}         # depends i1, l1（菱形）
+code/tools/t3/{inc,src}        # depends l1, l2, log
 code/bin/b1/src/main.cpp       # depends t1, t2
-tests/                         # 可见性正/负用例
+code/bin/b2/src/main.cpp       # depends t3, l2, i1
+code/third_party/json/inc      # nlohmann/json 单头（header-only 模块）
+tests/                         # 用例
 ```
 
 ## 配置项
