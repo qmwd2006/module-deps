@@ -138,6 +138,28 @@ module_deps_bench(tests/fixtures/bench_mod)  # <module>/bench/*.cpp + benchmark:
 
 脚本会创建 `inc/<name>/<name>.hpp` + `src/<name>.cpp`（`--exe` 则 `src/main.cpp`），并在 `module_deps_check()`/`module_deps_install()` 之前插入 `module_deps(...)` 声明。`new_module_script` 用例验证。
 
+### 功能测试（ft/）
+
+`ft/` 用 `module_deps_ft()` 组织跨模块/端到端测试：
+
+```cmake
+find_package(GTest REQUIRED)
+module_deps_ft(ft/infra/i1_basic code/infra/i1)
+module_deps_ft(ft/tools/t3_pipeline code/tools/t3 code/libs/l2)
+```
+
+- 每个 `ft/<domain>/<case>/` 必须有 `src/main.cpp`（GTest 启动入口）；
+- 依赖显式声明，遵守非传递可见性；`ft` 为最顶层 layer；
+- 自动 `gtest_discover_tests`，标签 `ft`，默认 60s 超时；
+- `MODULE_DEPS_TEST_ONLY`：安装/导出/依赖图不包含 ft。
+
+```bash
+./build.sh --ft
+ctest --test-dir build -L ft --output-on-failure
+```
+
+详见 [docs/ft.md](docs/ft.md)。
+
 ### Protobuf 支持
 
 把 `.proto` 放到 `<module>/proto/` 下即自动接入 `protoc`：
@@ -306,6 +328,7 @@ ctest --test-dir build --output-on-failure
 ./build.sh --test-only                  # 仅跑测试
 ./build.sh --no-strict                  # 关闭 STRICT_PUBLIC_HEADERS 检查
 ./build.sh --no-ccache                  # 关闭 ccache（即使已安装）
+./build.sh --ft                         # 只跑 ft/ 功能测试（ctest -L ft）
 ./build.sh --eclipse                    # 生成 Eclipse CDT 工程（默认 <repo>/.eclipse）
 ./build.sh --eclipse --eclipse-dir DIR  # 指定 Eclipse 工程目录
 ```
@@ -348,6 +371,7 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `json_run` | 运行 | 输出 `{"hello":"world","n":42}` |
 | `json_vendored` | 通过 | vendored nlohmann 是真正单头文件（无 sibling include） |
 | `run_b2` | 运行 | `b2` 输出 `6 8 OK 13 5`（多层+菱形依赖） |
+| `ft`（i1_basic、t3_pipeline） | 运行 | `module_deps_ft` + GTest，4 个 TEST 通过（`ctest -L ft`） |
 | `neg_transitive_i1` | 编译失败 | 只依赖 t2，却 include 间接依赖 i1 → `No such file`（两跳） |
 | `neg_transitive_t1` | 编译失败 | 只依赖 t2，却 include t2 的私有依赖 t1 → `No such file`（一跳） |
 | `neg_sibling_t2` | 编译失败 | 只依赖 t1，却 include 兄弟模块 t2 → `No such file` |
@@ -417,6 +441,7 @@ scripts/new_module.sh          # 模块脚手架
 scripts/gen_eclipse.cmake      # Eclipse CDT 工程生成器
 cmake/eclipse/{project,cproject}.in  # Eclipse 工程模板
 docs/eclipse.md                # Eclipse 使用说明
+ft/                            # 功能测试（module_deps_ft + GTest）
 tests/                         # 用例
 ```
 

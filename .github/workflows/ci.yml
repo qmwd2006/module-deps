@@ -19,6 +19,9 @@ jobs:
       - name: Configure, build, test (strict)
         run: ./build.sh --clean
 
+      - name: Functional tests (ft)
+        run: ctest --test-dir build -L ft --output-on-failure
+
       # Validate the CMake presets as well.
       - name: Validate presets
         run: |

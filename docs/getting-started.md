@@ -15,6 +15,7 @@
 ./build.sh --no-strict     # 关闭 STRICT_PUBLIC_HEADERS
 ./build.sh --no-ccache     # 关闭 ccache
 ./build.sh --eclipse       # 生成 Eclipse CDT 工程（详见 docs/eclipse.md）
+./build.sh --ft            # 只跑 ft/ 功能测试
 
 # 或手动
 cmake -S . -B build && cmake --build build -j && ctest --test-dir build --output-on-failure
@@ -156,5 +157,5 @@ module_deps_export_includes("${CMAKE_BINARY_DIR}/includes.json")
 ## 9. 下一步
 
 - 完整 API 与设计：`README.md`
-- 示例依赖图与 60 个测试：`CMakeLists.txt`、`tests/`
+- 示例依赖图与 64 个测试：`CMakeLists.txt`、`tests/`、`ft/`
 - CI：`.github/workflows/ci.yml`

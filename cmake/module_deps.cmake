@@ -31,6 +31,7 @@
 #       module_deps_options(<module> [DEFINITIONS ...] [COMPILE_OPTIONS ...] [LINK_OPTIONS ...] [LINK_DIRS ...] [STANDARD <n>] [UNITY ON|OFF])
 #       module_deps_layers(<layer-prefix> ...)       # bottom -> top; deps may only go same/lower
 #       module_deps_test(<module>)                   # <module>/test/*.cpp + GTest + ctest
+#       module_deps_ft(<ft-module> [deps...])        # ft/ functional tests + GTest + ctest
 #       module_deps_bench(<module>)                  # <module>/bench/*.cpp + Google Benchmark
 #       module_deps_install([NAMESPACE <ns>] [PACKAGE <name>] [FIND_DEPENDENCIES <pkg>...])
 #       module_deps_export_graph(<file> [JSON|DOT|MERMAID] [NAMESPACE <ns>])
@@ -606,6 +607,37 @@ function(_module_deps_find_owner out path)
   set(${out} "${_best}" PARENT_SCOPE)
 endfunction()
 
+# --- internal: test-only modules (ft/) are never installed or exported --------
+function(_module_deps_is_test_only out tgt)
+  if("${tgt}" STREQUAL "" OR "${tgt}" MATCHES ";")
+    set(${out} FALSE PARENT_SCOPE)
+    return()
+  endif()
+  get_target_property(_v "${tgt}" MODULE_DEPS_TEST_ONLY)
+  if(_v STREQUAL "TRUE")
+    set(${out} TRUE PARENT_SCOPE)
+  else()
+    set(${out} FALSE PARENT_SCOPE)
+  endif()
+endfunction()
+
+function(_module_deps_filter_test_rows out rows)
+  set(_kept "")
+  foreach(_row IN LISTS rows)
+    string(REPLACE "|" ";" _p "${_row}")
+    list(LENGTH _p _n)
+    if(_n LESS 3)
+      continue()
+    endif()
+    list(GET _p 1 _m)
+    if(_m MATCHES "^ft(/|$)")
+      continue()
+    endif()
+    list(APPEND _kept "${_row}")
+  endforeach()
+  set(${out} "${_kept}" PARENT_SCOPE)
+endfunction()
+
 # --- internal: self-dependency + cycle detection -------------------------------
 function(_module_deps_dfs node path out_cycle)
   _module_deps_target_lookup(_t "${node}")
@@ -1012,6 +1044,10 @@ function(module_deps_install)
     if(NOT TARGET "${_tgt}")
       continue()
     endif()
+    _module_deps_is_test_only(_test_only "${_tgt}")
+    if(_test_only)
+      continue()
+    endif()
     get_target_property(_type "${_tgt}" TYPE)
     get_property(_inc GLOBAL PROPERTY "MODULE_DEPS_INC_${_tgt}")
 
@@ -1111,6 +1147,86 @@ function(module_deps_test module)
 endfunction()
 
 # -----------------------------------------------------------------------------
+# module_deps_ft(<ft-module> [deps...] [TIMEOUT <sec>] [WORKING_DIRECTORY <dir>])
+#   Declare a functional-test module under ft/. It must contain src/main.cpp
+#   (GTest bootstrap). Builds a normal module executable, links GTest::gtest,
+#   registers every TEST with CTest under the "ft;functional" labels, and marks
+#   the target test-only so module_deps_install()/graph export skip it.
+# -----------------------------------------------------------------------------
+function(module_deps_ft module)
+  cmake_path(NORMAL_PATH module)
+  if(NOT module MATCHES "^ft(/|$)")
+    message(FATAL_ERROR "module_deps_ft: '${module}' must live under ft/")
+  endif()
+
+  set(_deps "")
+  set(_timeout "60")
+  set(_workdir "")
+  set(_labels "ft")
+  set(_mode "")
+  foreach(_a IN LISTS ARGN)
+    if(_a STREQUAL "TIMEOUT")
+      set(_mode "TIMEOUT")
+    elseif(_a STREQUAL "WORKING_DIRECTORY")
+      set(_mode "WORKDIR")
+    elseif(_a STREQUAL "LABELS")
+      set(_mode "LABELS")
+    elseif(_mode STREQUAL "TIMEOUT")
+      set(_timeout "${_a}")
+      set(_mode "")
+    elseif(_mode STREQUAL "WORKDIR")
+      set(_workdir "${_a}")
+      set(_mode "")
+    elseif(_mode STREQUAL "LABELS")
+      set(_labels "${_a}")
+      set(_mode "")
+    else()
+      list(APPEND _deps "${_a}")
+    endif()
+  endforeach()
+
+  _module_deps_module_dir(_dir "${module}")
+  if(NOT IS_DIRECTORY "${_dir}/src")
+    message(FATAL_ERROR "module_deps_ft: '${module}' has no src/ directory")
+  endif()
+  file(GLOB _main_sources
+    "${_dir}/src/main.cpp" "${_dir}/src/main.cc" "${_dir}/src/main.cxx"
+    "${_dir}/src/main.c")
+  if(NOT _main_sources)
+    message(FATAL_ERROR
+      "module_deps_ft: '${module}/src' needs a GTest main.cpp (InitGoogleTest + RUN_ALL_TESTS)")
+  endif()
+
+  # normal module declaration: this gives us dependency visibility, layer and
+  # include checks, and makes the target an executable because of src/main.*
+  module_deps("${module}" ${_deps})
+
+  _module_deps_target_lookup(_tgt "${module}")
+  get_target_property(_ttype "${_tgt}" TYPE)
+  if(NOT _ttype STREQUAL "EXECUTABLE")
+    message(FATAL_ERROR "module_deps_ft: '${module}' did not produce an executable")
+  endif()
+
+  if(NOT TARGET GTest::gtest)
+    find_package(GTest REQUIRED)
+  endif()
+  module_deps_link("${module}" PRIVATE GTest::gtest)
+  set_property(TARGET "${_tgt}" PROPERTY MODULE_DEPS_TEST_ONLY TRUE)
+
+  if(NOT COMMAND gtest_discover_tests)
+    include(GoogleTest)
+  endif()
+  set(_gtargs
+    TEST_PREFIX "${_tgt}."
+    DISCOVERY_MODE PRE_TEST
+    PROPERTIES LABELS "${_labels}" TIMEOUT "${_timeout}")
+  if(_workdir)
+    list(APPEND _gtargs WORKING_DIRECTORY "${_workdir}")
+  endif()
+  gtest_discover_tests("${_tgt}" ${_gtargs})
+endfunction()
+
+# -----------------------------------------------------------------------------
 # module_deps_bench(<module>)
 #   Build <module>/bench/*.cpp as an executable linked against the module and
 #   benchmark::benchmark. Not registered with CTest.
@@ -1203,6 +1319,7 @@ function(module_deps_export_graph outfile)
     endforeach()
   endif()
 
+  _module_deps_filter_test_rows(_rows "${_rows}")
   set(_out "")
   if(_format STREQUAL "JSON")
     set(_out "{\n  \"modules\": [")
@@ -1486,6 +1603,7 @@ function(module_deps_export_includes outfile)
     endforeach()
   endif()
 
+  _module_deps_filter_test_rows(_rows "${_rows}")
   _module_deps_scan_cache_init()
   set(_json "{\n  \"modules\": [")
   set(_first_mod TRUE)

@@ -24,7 +24,7 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(module_deps)
 
 # Layer order (bottom -> top): a module may only depend on the same or a lower layer.
-module_deps_layers(code/infra code/libs code/tools code/bin)
+module_deps_layers(code/infra code/libs code/tools code/bin ft)
 
 # -----------------------------------------------------------------------------
 # Module dependency graph. Each line defines one module and the exact set of
@@ -40,6 +40,12 @@ module_deps(code/libs/l2  code/infra/i1 code/libs/l1)
 module_deps(code/tools/t3 code/libs/l1 code/libs/l2 code/infra/log)
 module_deps(code/bin/b1   code/tools/t1 code/tools/t2)
 module_deps(code/bin/b2   code/tools/t3 code/libs/l2 code/infra/i1)
+
+option(MODULE_DEPS_ENABLE_FT "Build functional tests under ft/" ON)
+enable_testing()
+if(MODULE_DEPS_ENABLE_FT)
+  add_subdirectory(ft)
+endif()
 
 # Configure-time static check: no include may reach a non-declared module.
 # Strict mode also forbids public headers (inc/) from including any other module.
@@ -66,8 +72,6 @@ module_deps_export_includes("${CMAKE_BINARY_DIR}/module-includes.json")
 # -----------------------------------------------------------------------------
 # Tests
 # -----------------------------------------------------------------------------
-enable_testing()
-
 add_test(NAME run_b1 COMMAND code_bin_b1)
 set_tests_properties(run_b1 PROPERTIES PASS_REGULAR_EXPRESSION "10 11")
 

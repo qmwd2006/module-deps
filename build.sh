@@ -20,6 +20,7 @@ Usage: ./build.sh [options]
       --no-ccache       Disable ccache even if installed
       --no-test         Skip ctest
       --test-only       Run tests only (skip configure/build)
+      --ft              Run only functional tests (ctest -L functional)
       --eclipse         Generate an Eclipse CDT project from compile_commands.json
       --eclipse-dir DIR Eclipse project directory (default: <repo>/.eclipse)
   -i, --install <DIR>   cmake --install into <DIR> after a successful build
@@ -34,6 +35,7 @@ EOF
 CLEAN=0
 RUN_TEST=1
 TEST_ONLY=0
+FT_ONLY=0
 ECLIPSE=0
 ECLIPSE_DIR="${ECLIPSE_DIR:-}"
 INSTALL_DIR=""
@@ -47,6 +49,7 @@ while [[ $# -gt 0 ]]; do
     --no-strict)  STRICT=OFF; shift ;;
     --no-ccache)  CCACHE_OPT=OFF; shift ;;
     --test-only)  TEST_ONLY=1; shift ;;
+    --ft)         FT_ONLY=1; shift ;;
     --eclipse)    ECLIPSE=1; shift ;;
     --eclipse-dir) ECLIPSE=1; ECLIPSE_DIR="${2:?--eclipse-dir needs a value}"; shift 2 ;;
     -i|--install) INSTALL_DIR="${2:?--install needs a directory}"; shift 2 ;;
@@ -72,8 +75,13 @@ if [[ "${TEST_ONLY}" == "0" ]]; then
 fi
 
 if [[ "${RUN_TEST}" == "1" ]]; then
-  echo "==> Test"
-  ctest --test-dir "${BUILD_DIR}" --output-on-failure
+  if [[ "${FT_ONLY}" == "1" ]]; then
+    echo "==> Functional tests (ctest -L ft)"
+    ctest --test-dir "${BUILD_DIR}" -L ft --output-on-failure
+  else
+    echo "==> Test"
+    ctest --test-dir "${BUILD_DIR}" --output-on-failure
+  fi
 fi
 
 if [[ "${ECLIPSE}" == "1" ]]; then
