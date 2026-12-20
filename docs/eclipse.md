@@ -87,6 +87,15 @@ CMake 结构、模块依赖、编译选项变化后重新执行：
 - **根模式无资源过滤**：`--eclipse-dir .` 时 `build/` 会出现在工程树中，可自行在工程属性里加 Resource Filter。
 - **不提交工程文件**：`.eclipse/`、`.project`、`.cproject`、`.settings/` 均已加入 `.gitignore`。
 
+## 自动验证
+
+`tests/eclipse_project_test.cmake` 会生成工程并运行 `tests/check_eclipse_project.py`：
+
+- **V1 结构**：linked resources 与源码顶层目录一致、类型正确；`kind="src"` 与目录集合一致；include 路径存在；无重复 link/macro；必要 nature/builder 存在。
+- **V2 参数保真**：`compile_commands.json` 中每个 `-I/-isystem/-iquote` 都出现在 `.cproject`；每个 `-D` 的名称/值一致；每个被编译源文件都被 source entry 覆盖。
+
+Eclipse 真正导入/索引/F3 属于 V3/V4，见上文限制，不在普通 CI 中执行。
+
 ## 排错
 
 | 现象 | 处理 |
