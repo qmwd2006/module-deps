@@ -286,10 +286,30 @@ jobs:
             --build \
             --clean-workspace
 
+      - name: Build LevelDB and generate Eclipse project
+        run: |
+          ./build.sh --clean --no-test --example real-leveldb \
+            --eclipse --eclipse-dir "$RUNNER_TEMP/eclipse-project-real-leveldb"
+
+      - name: Verify LevelDB Eclipse import/index
+        env:
+          ECLIPSE_VM: ${{ env.JAVA_HOME }}/bin/java
+        run: |
+          scripts/verify_eclipse_headless.sh \
+            --eclipse-home "$RUNNER_TEMP/eclipse-cpp" \
+            --project-dir "$RUNNER_TEMP/eclipse-project-real-leveldb" \
+            --workspace "$RUNNER_TEMP/eclipse-ws-real-leveldb" \
+            --name real-leveldb \
+            --build \
+            --require-index \
+            --clean-workspace
+
       - name: Upload Eclipse logs
         if: failure()
         uses: actions/upload-artifact@v5
         with:
           name: eclipse-headless-logs
-          path: ${{ runner.temp }}/eclipse-ws
+          path: |
+            ${{ runner.temp }}/eclipse-ws
+            ${{ runner.temp }}/eclipse-ws-real-leveldb
 

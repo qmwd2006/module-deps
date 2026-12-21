@@ -73,4 +73,13 @@ ctest --preset default
 
 # 覆盖率（生成 coverage/coverage.txt、coverage.xml、index.html）
 ./build.sh --coverage --example real-leveldb
+
+# Eclipse 工程（CI 还会用真实 Eclipse headless 导入并校验索引）
+./build.sh --clean --no-test --example real-leveldb \
+  --eclipse --eclipse-dir /tmp/eclipse-real-leveldb
+scripts/verify_eclipse_headless.sh \
+  --eclipse-home /path/to/eclipse-cpp \
+  --project-dir /tmp/eclipse-real-leveldb \
+  --workspace /tmp/eclipse-ws-real-leveldb \
+  --name real-leveldb --build --require-index --clean-workspace
 ```

@@ -8,6 +8,7 @@
 #       --project-dir DIR \
 #       --workspace DIR \
 #       [--name NAME] [--build] [--strict-build] [--clean-workspace]
+#       [--require-index]
 #
 # Exit status:
 #   0  Eclipse imported the project (and, if --build, build did not fail in a
@@ -22,6 +23,7 @@ NAME=""
 DO_BUILD=0
 STRICT_BUILD=0
 CLEAN_WS=0
+REQUIRE_INDEX=0
 
 usage() {
   sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
@@ -37,6 +39,7 @@ while [[ $# -gt 0 ]]; do
     --build)        DO_BUILD=1; shift ;;
     --strict-build) DO_BUILD=1; STRICT_BUILD=1; shift ;;
     --clean-workspace) CLEAN_WS=1; shift ;;
+    --require-index) REQUIRE_INDEX=1; shift ;;
     -h|--help)      usage ;;
     *) echo "verify_eclipse_headless.sh: unknown option '$1'" >&2; usage ;;
   esac
@@ -102,10 +105,17 @@ if [[ -f "${WORKSPACE}/.metadata/.log" ]]; then
     echo "V3 OK: Eclipse indexer processed '${NAME}'"
   else
     echo "V3 WARN: Eclipse indexer summary not found in .metadata/.log"
+    if [[ "${REQUIRE_INDEX}" -eq 1 ]]; then
+      echo "V3 FAIL: --require-index requested but indexer summary is missing" >&2
+      exit 1
+    fi
   fi
   if grep -nE '!ENTRY .* [4-9] [0-9]+ .*' "${WORKSPACE}/.metadata/.log" | head -10; then
     echo "V3 WARN: errors found in Eclipse .metadata/.log (see above; full log in artifact)"
   fi
+elif [[ "${REQUIRE_INDEX}" -eq 1 ]]; then
+  echo "V3 FAIL: --require-index requested but ${WORKSPACE}/.metadata/.log is missing" >&2
+  exit 1
 fi
 
 if [[ "${DO_BUILD}" -eq 1 ]]; then
