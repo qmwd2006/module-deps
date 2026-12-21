@@ -8,6 +8,39 @@ BUILD_TYPE="${BUILD_TYPE:-Release}"
 JOBS="${JOBS:-$(nproc 2>/dev/null || echo 4)}"
 STRICT="${MODULE_DEPS_STRICT_HEADERS:-ON}"
 CCACHE_OPT="${MODULE_DEPS_USE_CCACHE:-ON}"
+CMAKE_MIN_VERSION="${CMAKE_MIN_VERSION:-3.20}"
+
+version_ge() {
+  local IFS=.
+  local -a _have=($1) _want=($2)
+  local _i _max=${#_have[@]}
+  if (( ${#_want[@]} > _max )); then _max=${#_want[@]}; fi
+  for ((_i=0; _i<_max; _i++)); do
+    local _h="${_have[_i]:-0}" _w="${_want[_i]:-0}"
+    if (( _h > _w )); then return 0; fi
+    if (( _h < _w )); then return 1; fi
+  done
+  return 0
+}
+
+check_cmake_version() {
+  local _version
+  if ! command -v cmake >/dev/null 2>&1; then
+    echo "build.sh: cmake not found in PATH (require >= ${CMAKE_MIN_VERSION})" >&2
+    exit 2
+  fi
+  _version="$(cmake --version 2>/dev/null | sed -n '1s/.*cmake version \([0-9][0-9.]*\).*/\1/p')"
+  if [[ -z "${_version}" ]]; then
+    echo "build.sh: could not determine cmake version" >&2
+    exit 2
+  fi
+  if ! version_ge "${_version}" "${CMAKE_MIN_VERSION}"; then
+    echo "build.sh: cmake >= ${CMAKE_MIN_VERSION} required; found ${_version}" >&2
+    exit 2
+  fi
+}
+
+check_cmake_version
 
 usage() {
   cat <<'EOF'
@@ -35,7 +68,8 @@ Usage: ./build.sh [options]
 
 Environment overrides: BUILD_DIR, BUILD_TYPE, JOBS,
                        MODULE_DEPS_STRICT_HEADERS, MODULE_DEPS_USE_CCACHE,
-                       MODULE_DEPS_ARCH, MODULE_DEPS_VARIANT, ECLIPSE_DIR
+                       MODULE_DEPS_ARCH, MODULE_DEPS_VARIANT, ECLIPSE_DIR,
+                       CMAKE_MIN_VERSION (default: 3.20)
 EOF
 }
 
