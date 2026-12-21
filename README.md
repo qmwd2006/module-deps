@@ -108,6 +108,29 @@ module_deps_options(code/tools/t1
 
 **头文件目录不可任意设置**：公共 include 根仍固定为自身 `inc/` + 已声明依赖，传入 `INCLUDE_DIRS` 会配置期报错。受控扩展点有三种：`PRIVATE_INCLUDE`（仅本模块）、`INTERNAL_INCLUDE`（本模块 + 直接依赖，不导出）、`GENERATED_INCLUDE`（生成头，构建接口可见）。纯头文件模块无编译单元，不能使用 `PRIVATE_INCLUDE`/`INTERNAL_INCLUDE`，但可用 `GENERATED_INCLUDE`。
 
+### 项目级默认编译/链接参数
+
+如果所有自有模块都要加同一套告警宏和链接参数，不必逐个调用 `module_deps_options`：
+
+```cmake
+module_deps_default_options(
+  DEFINITIONS PROJECT_STRICT=1
+  PUBLIC_DEFINITIONS API_VERSION=1
+  COMPILE_OPTIONS -Wall -Wextra -Werror=return-type
+  LINK_OPTIONS -Wl,--as-needed
+  LINK_DIRS /opt/project/lib
+  LINK_LIBRARIES extra_static_lib
+  INCLUDE code ft
+  EXCLUDE third_party code/legacy
+)
+```
+
+- 必须在当前 namespace 第一次 `module_deps()` 之前调用；
+- 只应用到可编译 target；`INTERFACE` header-only 模块自动跳过；
+- `INCLUDE` / `EXCLUDE` 是按模块路径前缀匹配；
+- 默认选项是基线，后续 `module_deps_options(<module> ...)` 可覆盖。
+
+
 **C 模块**：模块含 `.c` 源时需项目启用 C 语言（`project(... LANGUAGES C CXX)` 或目录内 `enable_language(C)`）；否则 `module_deps()` 报清晰错误。`c_module` 用例验证 C 库被 C++ 模块消费。
 
 ### 分层校验（可选）
@@ -327,7 +350,7 @@ ctest --test-dir build --output-on-failure
 
 ```bash
 ./build.sh                              # 构建 examples/simple1（独立示例）
-./build.sh --framework-tests            # 构建并运行 71 个框架回归用例
+./build.sh --framework-tests            # 构建并运行 77 个框架回归用例
 ./build.sh --clean -i /tmp/prefix       # 清理后构建测试，再安装到 /tmp/prefix
 ./build.sh --test-only                  # 仅跑测试
 ./build.sh --no-strict                  # 关闭 STRICT_PUBLIC_HEADERS 检查
@@ -371,6 +394,11 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `shared` / `shared_run` | 通过 | `BUILD_SHARED_LIBS=ON` 构建共享库并运行 `10 11` |
 | `shared_install` | 通过 | 共享库包安装后由消费者 `find_package` 链接运行（输出 11） |
 | `positive_module_options` | 编译通过 | `module_deps_options` 的 `DEFINITIONS` 生效 |
+| `default_options` / `default_options_public` | 通过 | `module_deps_default_options` 定义/公共宏生效 |
+| `default_options_link` | 通过 | 默认链接目录、库与链接选项生效 |
+| `default_options_interface` | 通过 | 默认选项不会进入 INTERFACE 模块 |
+| `default_options_exclude` | 通过 | `EXCLUDE` 前缀排除模块 |
+| `default_options_order` | 配置失败 | 默认选项必须在模块声明前调用 |
 | `c_module` | 编译通过 | `.c` 模块（启用 C）被 C++ 模块消费 |
 | `std_standard` | 编译通过 | `STANDARD 20` 让模块用 C++20（项目默认 17） |
 | `linkopts` | 通过 | `LINK_OPTIONS` 进入链接命令且可运行 |

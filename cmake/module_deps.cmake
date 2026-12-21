@@ -28,6 +28,10 @@
 #
 #       module_deps_link(<module> [PUBLIC|PRIVATE|INTERFACE] <target> ...)  # external/imported targets
 #       module_deps_check([STRICT_PUBLIC_HEADERS])   # default-enforced; strict adds public-header rules
+#       module_deps_default_options([DEFINITIONS ...] [PUBLIC_DEFINITIONS ...]
+#                                   [COMPILE_OPTIONS ...] [LINK_OPTIONS ...]
+#                                   [LINK_DIRS ...] [LINK_LIBRARIES ...]
+#                                   [INCLUDE <module-prefix>...] [EXCLUDE <module-prefix>...])
 #       module_deps_options(<module> [DEFINITIONS ...] [COMPILE_OPTIONS ...] [LINK_OPTIONS ...] [LINK_DIRS ...] [STANDARD <n>] [UNITY ON|OFF]
 #                            [PRIVATE_INCLUDE <dir>...] [INTERNAL_INCLUDE <dir>...] [GENERATED_INCLUDE <dir>...])
 #       module_deps_layers(<layer-prefix> ...)       # bottom -> top; deps may only go same/lower
@@ -521,6 +525,7 @@ function(module_deps module)
       endif()
       target_link_libraries("${_tgt}" PRIVATE ${_protobuf_target})
     endif()
+    _module_deps_apply_default_options("${_tgt}" "${module}")
   elseif(IS_DIRECTORY "${_src}" OR _has_proto)
     add_library("${_tgt}" ${_sources})  # STATIC by default; SHARED if BUILD_SHARED_LIBS=ON
     if(IS_DIRECTORY "${_inc}")
@@ -539,6 +544,7 @@ function(module_deps module)
       target_link_libraries("${_tgt}" PUBLIC ${_protobuf_target})
       set_property(GLOBAL PROPERTY "MODULE_DEPS_PROTO_${_tgt}" "${_gen_dir}")
     endif()
+    _module_deps_apply_default_options("${_tgt}" "${module}")
   else()
     add_library("${_tgt}" INTERFACE)
     target_include_directories("${_tgt}" INTERFACE "$<BUILD_INTERFACE:${_inc}>")
@@ -1245,6 +1251,7 @@ function(module_deps_test module)
     message(FATAL_ERROR "module_deps_test: target '${_ttgt}' already exists")
   endif()
   add_executable("${_ttgt}" ${_tests})
+  _module_deps_apply_default_options("${_ttgt}" "${module}")
   target_link_libraries("${_ttgt}" PRIVATE "${_tgt}" GTest::gtest_main)
   add_test(NAME "${_ttgt}" COMMAND "${_ttgt}")
 endfunction()
@@ -1356,6 +1363,7 @@ function(module_deps_bench module)
     message(FATAL_ERROR "module_deps_bench: target '${_btgt}' already exists")
   endif()
   add_executable("${_btgt}" ${_benches})
+  _module_deps_apply_default_options("${_btgt}" "${module}")
   target_link_libraries("${_btgt}" PRIVATE "${_tgt}" benchmark::benchmark)
   # A benchmark is compiled as an internal consumer of the module, so it needs
   # the same direct dependency include roots as the module itself.
@@ -1601,6 +1609,147 @@ function(_module_deps_add_include_property tgt prop)
     list(REMOVE_DUPLICATES _cur)
   endif()
   set_property(GLOBAL PROPERTY "${prop}_${tgt}" "${_cur}")
+endfunction()
+
+# Append values to a global property list, removing duplicates.
+function(_module_deps_default_append prop)
+  get_property(_cur GLOBAL PROPERTY "${prop}")
+  foreach(_v IN LISTS ARGN)
+    list(APPEND _cur "${_v}")
+  endforeach()
+  if(_cur)
+    list(REMOVE_DUPLICATES _cur)
+  endif()
+  set_property(GLOBAL PROPERTY "${prop}" "${_cur}")
+endfunction()
+
+# Return TRUE when `module` equals `prefix` or is below it.
+function(_module_deps_matches_prefix out module prefix)
+  if("${module}" STREQUAL "${prefix}")
+    set(${out} TRUE PARENT_SCOPE)
+    return()
+  endif()
+  string(FIND "${module}" "${prefix}/" _pos)
+  if(_pos EQUAL 0)
+    set(${out} TRUE PARENT_SCOPE)
+  else()
+    set(${out} FALSE PARENT_SCOPE)
+  endif()
+endfunction()
+
+# Apply the namespace's default options to one compiled module target.
+# INTERFACE modules are intentionally skipped: they have no compilation unit,
+# and adding PRIVATE compile/link requirements to them is meaningless.
+function(_module_deps_apply_default_options tgt module)
+  get_target_property(_type "${tgt}" TYPE)
+  if(_type STREQUAL "INTERFACE_LIBRARY")
+    return()
+  endif()
+
+  _module_deps_ns_key(_nk "${MODULE_DEPS_NAMESPACE}")
+  get_property(_includes GLOBAL PROPERTY "MODULE_DEPS_DEFAULT_INCLUDES_${_nk}")
+  get_property(_excludes GLOBAL PROPERTY "MODULE_DEPS_DEFAULT_EXCLUDES_${_nk}")
+
+  set(_apply TRUE)
+  if(_includes)
+    set(_apply FALSE)
+    foreach(_prefix IN LISTS _includes)
+      _module_deps_matches_prefix(_match "${module}" "${_prefix}")
+      if(_match)
+        set(_apply TRUE)
+        break()
+      endif()
+    endforeach()
+  endif()
+  if(_apply)
+    foreach(_prefix IN LISTS _excludes)
+      _module_deps_matches_prefix(_match "${module}" "${_prefix}")
+      if(_match)
+        set(_apply FALSE)
+        break()
+      endif()
+    endforeach()
+  endif()
+  if(NOT _apply)
+    return()
+  endif()
+
+  get_property(_defs GLOBAL PROPERTY "MODULE_DEPS_DEFAULT_DEFINITIONS_${_nk}")
+  get_property(_pdefs GLOBAL PROPERTY "MODULE_DEPS_DEFAULT_PUBLIC_DEFINITIONS_${_nk}")
+  get_property(_opts GLOBAL PROPERTY "MODULE_DEPS_DEFAULT_COMPILE_OPTIONS_${_nk}")
+  get_property(_lopts GLOBAL PROPERTY "MODULE_DEPS_DEFAULT_LINK_OPTIONS_${_nk}")
+  get_property(_ldirs GLOBAL PROPERTY "MODULE_DEPS_DEFAULT_LINK_DIRS_${_nk}")
+  get_property(_libs GLOBAL PROPERTY "MODULE_DEPS_DEFAULT_LINK_LIBRARIES_${_nk}")
+
+  if(_defs)
+    target_compile_definitions("${tgt}" PRIVATE ${_defs})
+  endif()
+  if(_pdefs)
+    target_compile_definitions("${tgt}" PUBLIC ${_pdefs})
+  endif()
+  if(_opts)
+    target_compile_options("${tgt}" PRIVATE ${_opts})
+  endif()
+  if(_lopts)
+    target_link_options("${tgt}" PUBLIC ${_lopts})
+  endif()
+  if(_ldirs)
+    set(_bi_ldirs "")
+    foreach(_d IN LISTS _ldirs)
+      list(APPEND _bi_ldirs "$<BUILD_INTERFACE:${_d}>")
+    endforeach()
+    target_link_directories("${tgt}" PUBLIC ${_bi_ldirs})
+  endif()
+  if(_libs)
+    target_link_libraries("${tgt}" PRIVATE ${_libs})
+  endif()
+endfunction()
+
+# module_deps_default_options: project/namespace-wide baseline options applied
+# to every subsequently declared non-INTERFACE module.
+#
+# Must be called before the first module_deps() in the current namespace.
+function(module_deps_default_options)
+  cmake_parse_arguments(_MDO ""
+    ""
+    "DEFINITIONS;PUBLIC_DEFINITIONS;COMPILE_OPTIONS;LINK_OPTIONS;LINK_DIRS;LINK_LIBRARIES;INCLUDE;EXCLUDE"
+    ${ARGN})
+  if(_MDO_UNPARSED_ARGUMENTS)
+    message(FATAL_ERROR
+      "module_deps_default_options: unexpected argument '${_MDO_UNPARSED_ARGUMENTS}'; "
+      "expected DEFINITIONS/PUBLIC_DEFINITIONS/COMPILE_OPTIONS/LINK_OPTIONS/LINK_DIRS/"
+      "LINK_LIBRARIES/INCLUDE/EXCLUDE")
+  endif()
+
+  _module_deps_register_namespace("${MODULE_DEPS_NAMESPACE}" "${MODULE_DEPS_SOURCE_ROOT}")
+  _module_deps_ns_key(_nk "${MODULE_DEPS_NAMESPACE}")
+  get_property(_existing GLOBAL PROPERTY "MODULE_DEPS_MODULES_${_nk}")
+  if(_existing)
+    message(FATAL_ERROR
+      "module_deps_default_options: call before any module_deps() in this namespace "
+      "(already declared: ${_existing})")
+  endif()
+
+  set(_includes "")
+  foreach(_p IN LISTS _MDO_INCLUDE)
+    cmake_path(NORMAL_PATH _p)
+    list(APPEND _includes "${_p}")
+  endforeach()
+  set(_excludes "")
+  foreach(_p IN LISTS _MDO_EXCLUDE)
+    cmake_path(NORMAL_PATH _p)
+    list(APPEND _excludes "${_p}")
+  endforeach()
+  _module_deps_abs_paths(_link_dirs ${_MDO_LINK_DIRS})
+
+  _module_deps_default_append("MODULE_DEPS_DEFAULT_DEFINITIONS_${_nk}" ${_MDO_DEFINITIONS})
+  _module_deps_default_append("MODULE_DEPS_DEFAULT_PUBLIC_DEFINITIONS_${_nk}" ${_MDO_PUBLIC_DEFINITIONS})
+  _module_deps_default_append("MODULE_DEPS_DEFAULT_COMPILE_OPTIONS_${_nk}" ${_MDO_COMPILE_OPTIONS})
+  _module_deps_default_append("MODULE_DEPS_DEFAULT_LINK_OPTIONS_${_nk}" ${_MDO_LINK_OPTIONS})
+  _module_deps_default_append("MODULE_DEPS_DEFAULT_LINK_DIRS_${_nk}" ${_link_dirs})
+  _module_deps_default_append("MODULE_DEPS_DEFAULT_LINK_LIBRARIES_${_nk}" ${_MDO_LINK_LIBRARIES})
+  _module_deps_default_append("MODULE_DEPS_DEFAULT_INCLUDES_${_nk}" ${_includes})
+  _module_deps_default_append("MODULE_DEPS_DEFAULT_EXCLUDES_${_nk}" ${_excludes})
 endfunction()
 
 function(module_deps_options module)

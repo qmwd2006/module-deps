@@ -42,6 +42,12 @@ set_tests_properties(protobuf_import_run PROPERTIES
   DEPENDS protobuf_import
   PASS_REGULAR_EXPRESSION "7")
 _add_case(json                       PASS "")
+_add_case(default_options            PASS "")
+_add_case(default_options_exclude    PASS "")
+_add_case(default_options_interface  PASS "")
+_add_case(default_options_public     PASS "")
+_add_case(default_options_link       PASS "")
+_add_case(default_options_order      CONFIG_FAIL "before any module_deps")
 _add_case(private_include           PASS "")
 _add_case(private_include_leak      BUILD_FAIL "No such file")
 _add_case(internal_include          PASS "")
