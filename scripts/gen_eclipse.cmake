@@ -104,8 +104,12 @@ function(_md_compiler_info compiler lang out_incs out_defs)
   set(_incs "")
   set(_defs "")
   if(NOT compiler STREQUAL "")
+    # Force C locale for compiler diagnostics. GCC/Clang translate the
+    # "search starts here:" / "End of search list" markers; under zh_CN the
+    # parser below would silently miss all built-in include directories.
+    set(_md_env "${CMAKE_COMMAND}" -E env "LC_ALL=C" "LANG=C" "LANGUAGE=C")
     execute_process(
-      COMMAND "${compiler}" -E -v -x "${lang}" /dev/null
+      COMMAND ${_md_env} "${compiler}" -E -v -x "${lang}" /dev/null
       RESULT_VARIABLE _r OUTPUT_QUIET ERROR_VARIABLE _err)
     if(_r EQUAL 0)
       string(REPLACE "\n" ";" _lines "${_err}")
@@ -125,7 +129,7 @@ function(_md_compiler_info compiler lang out_incs out_defs)
     endif()
 
     execute_process(
-      COMMAND "${compiler}" -dM -E -x "${lang}" /dev/null
+      COMMAND ${_md_env} "${compiler}" -dM -E -x "${lang}" /dev/null
       RESULT_VARIABLE _r2 OUTPUT_VARIABLE _mo ERROR_QUIET)
     if(_r2 EQUAL 0)
       string(REPLACE "\n" ";" _ml "${_mo}")
