@@ -29,10 +29,16 @@
 #       module_deps_link(<module> [PUBLIC|PRIVATE|INTERFACE] <target> ...)  # external/imported targets
 #       module_deps_check([STRICT_PUBLIC_HEADERS])   # default-enforced; strict adds public-header rules
 #       module_deps_default_options([DEFINITIONS ...] [PUBLIC_DEFINITIONS ...]
-#                                   [COMPILE_OPTIONS ...] [LINK_OPTIONS ...]
-#                                   [LINK_DIRS ...] [LINK_LIBRARIES ...]
+#                                   [CXX_DEFINITIONS ...] [C_DEFINITIONS ...]
+#                                   [COMPILE_OPTIONS ...]
+#                                   [CXX_COMPILE_OPTIONS ...] [C_COMPILE_OPTIONS ...]
+#                                   [LINK_OPTIONS ...] [LINK_DIRS ...]
+#                                   [LINK_LIBRARIES ...]
 #                                   [INCLUDE <module-prefix>...] [EXCLUDE <module-prefix>...])
-#       module_deps_options(<module> [DEFINITIONS ...] [COMPILE_OPTIONS ...] [LINK_OPTIONS ...] [LINK_DIRS ...] [STANDARD <n>] [UNITY ON|OFF]
+#       module_deps_options(<module>
+#                            [DEFINITIONS ...] [CXX_DEFINITIONS ...] [C_DEFINITIONS ...]
+#                            [COMPILE_OPTIONS ...] [CXX_COMPILE_OPTIONS ...] [C_COMPILE_OPTIONS ...]
+#                            [LINK_OPTIONS ...] [LINK_DIRS ...] [STANDARD <n>] [UNITY ON|OFF]
 #                            [PRIVATE_INCLUDE <dir>...] [INTERNAL_INCLUDE <dir>...] [GENERATED_INCLUDE <dir>...])
 #       module_deps_layers(<layer-prefix> ...)       # bottom -> top; deps may only go same/lower
 #       module_deps_test(<module>)                   # <module>/test/*.cpp + GTest + ctest
@@ -1543,13 +1549,18 @@ endfunction()
 
 # -----------------------------------------------------------------------------
 # module_deps_options(<module>
-#     [DEFINITIONS <def>...] [COMPILE_OPTIONS <opt>...]
+#     [DEFINITIONS <def>...] [CXX_DEFINITIONS <def>...] [C_DEFINITIONS <def>...]
+#     [COMPILE_OPTIONS <opt>...] [CXX_COMPILE_OPTIONS <opt>...] [C_COMPILE_OPTIONS <opt>...]
 #     [LINK_OPTIONS <opt>...] [LINK_DIRS <dir>...]
 #     [PRIVATE_INCLUDE <dir>...] [INTERNAL_INCLUDE <dir>...]
 #     [GENERATED_INCLUDE <dir>...])
 #   Per-module build configuration:
 #     - DEFINITIONS       -> target_compile_definitions PRIVATE
+#     - CXX_DEFINITIONS   -> target_compile_definitions PRIVATE, only for C++ sources
+#     - C_DEFINITIONS     -> target_compile_definitions PRIVATE, only for C sources
 #     - COMPILE_OPTIONS   -> target_compile_options PRIVATE
+#     - CXX_COMPILE_OPTIONS -> target_compile_options PRIVATE, only for C++ sources
+#     - C_COMPILE_OPTIONS -> target_compile_options PRIVATE, only for C sources
 #     - LINK_OPTIONS      -> target_link_options PUBLIC (so the final link sees them)
 #     - LINK_DIRS         -> target_link_directories PUBLIC as $<BUILD_INTERFACE:> (relative to source root; not exported)
 #     - PRIVATE_INCLUDE   -> only this module's compilation; never propagated
@@ -1676,7 +1687,11 @@ function(_module_deps_apply_default_options tgt module)
 
   get_property(_defs GLOBAL PROPERTY "MODULE_DEPS_DEFAULT_DEFINITIONS_${_nk}")
   get_property(_pdefs GLOBAL PROPERTY "MODULE_DEPS_DEFAULT_PUBLIC_DEFINITIONS_${_nk}")
+  get_property(_cxx_defs GLOBAL PROPERTY "MODULE_DEPS_DEFAULT_CXX_DEFINITIONS_${_nk}")
+  get_property(_c_defs GLOBAL PROPERTY "MODULE_DEPS_DEFAULT_C_DEFINITIONS_${_nk}")
   get_property(_opts GLOBAL PROPERTY "MODULE_DEPS_DEFAULT_COMPILE_OPTIONS_${_nk}")
+  get_property(_cxx_opts GLOBAL PROPERTY "MODULE_DEPS_DEFAULT_CXX_COMPILE_OPTIONS_${_nk}")
+  get_property(_c_opts GLOBAL PROPERTY "MODULE_DEPS_DEFAULT_C_COMPILE_OPTIONS_${_nk}")
   get_property(_lopts GLOBAL PROPERTY "MODULE_DEPS_DEFAULT_LINK_OPTIONS_${_nk}")
   get_property(_ldirs GLOBAL PROPERTY "MODULE_DEPS_DEFAULT_LINK_DIRS_${_nk}")
   get_property(_libs GLOBAL PROPERTY "MODULE_DEPS_DEFAULT_LINK_LIBRARIES_${_nk}")
@@ -1690,6 +1705,22 @@ function(_module_deps_apply_default_options tgt module)
   if(_opts)
     target_compile_options("${tgt}" PRIVATE ${_opts})
   endif()
+  foreach(_def IN LISTS _cxx_defs)
+    target_compile_definitions("${tgt}" PRIVATE
+      "$<$<COMPILE_LANGUAGE:CXX>:${_def}>")
+  endforeach()
+  foreach(_def IN LISTS _c_defs)
+    target_compile_definitions("${tgt}" PRIVATE
+      "$<$<COMPILE_LANGUAGE:C>:${_def}>")
+  endforeach()
+  foreach(_opt IN LISTS _cxx_opts)
+    target_compile_options("${tgt}" PRIVATE
+      "$<$<COMPILE_LANGUAGE:CXX>:${_opt}>")
+  endforeach()
+  foreach(_opt IN LISTS _c_opts)
+    target_compile_options("${tgt}" PRIVATE
+      "$<$<COMPILE_LANGUAGE:C>:${_opt}>")
+  endforeach()
   if(_lopts)
     target_link_options("${tgt}" PUBLIC ${_lopts})
   endif()
@@ -1712,12 +1743,13 @@ endfunction()
 function(module_deps_default_options)
   cmake_parse_arguments(_MDO ""
     ""
-    "DEFINITIONS;PUBLIC_DEFINITIONS;COMPILE_OPTIONS;LINK_OPTIONS;LINK_DIRS;LINK_LIBRARIES;INCLUDE;EXCLUDE"
+    "DEFINITIONS;PUBLIC_DEFINITIONS;CXX_DEFINITIONS;C_DEFINITIONS;COMPILE_OPTIONS;CXX_COMPILE_OPTIONS;C_COMPILE_OPTIONS;LINK_OPTIONS;LINK_DIRS;LINK_LIBRARIES;INCLUDE;EXCLUDE"
     ${ARGN})
   if(_MDO_UNPARSED_ARGUMENTS)
     message(FATAL_ERROR
       "module_deps_default_options: unexpected argument '${_MDO_UNPARSED_ARGUMENTS}'; "
-      "expected DEFINITIONS/PUBLIC_DEFINITIONS/COMPILE_OPTIONS/LINK_OPTIONS/LINK_DIRS/"
+      "expected DEFINITIONS/PUBLIC_DEFINITIONS/CXX_DEFINITIONS/C_DEFINITIONS/"
+      "COMPILE_OPTIONS/CXX_COMPILE_OPTIONS/C_COMPILE_OPTIONS/LINK_OPTIONS/LINK_DIRS/"
       "LINK_LIBRARIES/INCLUDE/EXCLUDE")
   endif()
 
@@ -1744,7 +1776,11 @@ function(module_deps_default_options)
 
   _module_deps_default_append("MODULE_DEPS_DEFAULT_DEFINITIONS_${_nk}" ${_MDO_DEFINITIONS})
   _module_deps_default_append("MODULE_DEPS_DEFAULT_PUBLIC_DEFINITIONS_${_nk}" ${_MDO_PUBLIC_DEFINITIONS})
+  _module_deps_default_append("MODULE_DEPS_DEFAULT_CXX_DEFINITIONS_${_nk}" ${_MDO_CXX_DEFINITIONS})
+  _module_deps_default_append("MODULE_DEPS_DEFAULT_C_DEFINITIONS_${_nk}" ${_MDO_C_DEFINITIONS})
   _module_deps_default_append("MODULE_DEPS_DEFAULT_COMPILE_OPTIONS_${_nk}" ${_MDO_COMPILE_OPTIONS})
+  _module_deps_default_append("MODULE_DEPS_DEFAULT_CXX_COMPILE_OPTIONS_${_nk}" ${_MDO_CXX_COMPILE_OPTIONS})
+  _module_deps_default_append("MODULE_DEPS_DEFAULT_C_COMPILE_OPTIONS_${_nk}" ${_MDO_C_COMPILE_OPTIONS})
   _module_deps_default_append("MODULE_DEPS_DEFAULT_LINK_OPTIONS_${_nk}" ${_MDO_LINK_OPTIONS})
   _module_deps_default_append("MODULE_DEPS_DEFAULT_LINK_DIRS_${_nk}" ${_link_dirs})
   _module_deps_default_append("MODULE_DEPS_DEFAULT_LINK_LIBRARIES_${_nk}" ${_MDO_LINK_LIBRARIES})
@@ -1762,7 +1798,11 @@ function(module_deps_options module)
   get_target_property(_type "${_tgt}" TYPE)
 
   set(_defs "")
+  set(_cxx_defs "")
+  set(_c_defs "")
   set(_opts "")
+  set(_cxx_opts "")
+  set(_c_opts "")
   set(_lopts "")
   set(_ldirs "")
   set(_std "")
@@ -1777,7 +1817,9 @@ function(module_deps_options module)
         "module_deps_options: INCLUDE_DIRS is not allowed; a module's include roots are "
         "fixed to its own inc/ plus its declared dependencies. Use PRIVATE_INCLUDE for "
         "module-private headers or GENERATED_INCLUDE for generated directories.")
-    elseif(_a STREQUAL "DEFINITIONS" OR _a STREQUAL "COMPILE_OPTIONS"
+    elseif(_a STREQUAL "DEFINITIONS" OR _a STREQUAL "CXX_DEFINITIONS"
+           OR _a STREQUAL "C_DEFINITIONS" OR _a STREQUAL "COMPILE_OPTIONS"
+           OR _a STREQUAL "CXX_COMPILE_OPTIONS" OR _a STREQUAL "C_COMPILE_OPTIONS"
            OR _a STREQUAL "LINK_OPTIONS" OR _a STREQUAL "LINK_DIRS"
            OR _a STREQUAL "STANDARD" OR _a STREQUAL "UNITY"
            OR _a STREQUAL "PRIVATE_INCLUDE" OR _a STREQUAL "INTERNAL_INCLUDE"
@@ -1785,8 +1827,16 @@ function(module_deps_options module)
       set(_mode "${_a}")
     elseif(_mode STREQUAL "DEFINITIONS")
       list(APPEND _defs "${_a}")
+    elseif(_mode STREQUAL "CXX_DEFINITIONS")
+      list(APPEND _cxx_defs "${_a}")
+    elseif(_mode STREQUAL "C_DEFINITIONS")
+      list(APPEND _c_defs "${_a}")
     elseif(_mode STREQUAL "COMPILE_OPTIONS")
       list(APPEND _opts "${_a}")
+    elseif(_mode STREQUAL "CXX_COMPILE_OPTIONS")
+      list(APPEND _cxx_opts "${_a}")
+    elseif(_mode STREQUAL "C_COMPILE_OPTIONS")
+      list(APPEND _c_opts "${_a}")
     elseif(_mode STREQUAL "LINK_OPTIONS")
       list(APPEND _lopts "${_a}")
     elseif(_mode STREQUAL "LINK_DIRS")
@@ -1803,7 +1853,10 @@ function(module_deps_options module)
       list(APPEND _generated "${_a}")
     else()
       message(FATAL_ERROR
-        "module_deps_options: unexpected argument '${_a}'; expected DEFINITIONS/COMPILE_OPTIONS/LINK_OPTIONS/LINK_DIRS/STANDARD/UNITY/PRIVATE_INCLUDE/INTERNAL_INCLUDE/GENERATED_INCLUDE first")
+        "module_deps_options: unexpected argument '${_a}'; expected "
+        "DEFINITIONS/CXX_DEFINITIONS/C_DEFINITIONS/COMPILE_OPTIONS/"
+        "CXX_COMPILE_OPTIONS/C_COMPILE_OPTIONS/LINK_OPTIONS/LINK_DIRS/STANDARD/UNITY/"
+        "PRIVATE_INCLUDE/INTERNAL_INCLUDE/GENERATED_INCLUDE first")
     endif()
   endforeach()
 
@@ -1812,7 +1865,7 @@ function(module_deps_options module)
   _module_deps_module_paths(_gendirs "${module}" ${_generated})
 
   if(_type STREQUAL "INTERFACE_LIBRARY")
-    if(_privdirs OR _intdirs OR _defs OR _opts OR _lopts OR _ldirs OR _std OR _unity)
+    if(_privdirs OR _intdirs OR _defs OR _cxx_defs OR _c_defs OR _opts OR _cxx_opts OR _c_opts OR _lopts OR _ldirs OR _std OR _unity)
       message(FATAL_ERROR
         "module_deps_options: header-only module '${module}' has no compilation unit; "
         "only GENERATED_INCLUDE is supported (add src/ for PRIVATE_INCLUDE/INTERNAL_INCLUDE)")
@@ -1840,6 +1893,22 @@ function(module_deps_options module)
   if(_opts)
     target_compile_options("${_tgt}" PRIVATE ${_opts})
   endif()
+  foreach(_def IN LISTS _cxx_defs)
+    target_compile_definitions("${_tgt}" PRIVATE
+      "$<$<COMPILE_LANGUAGE:CXX>:${_def}>")
+  endforeach()
+  foreach(_def IN LISTS _c_defs)
+    target_compile_definitions("${_tgt}" PRIVATE
+      "$<$<COMPILE_LANGUAGE:C>:${_def}>")
+  endforeach()
+  foreach(_opt IN LISTS _cxx_opts)
+    target_compile_options("${_tgt}" PRIVATE
+      "$<$<COMPILE_LANGUAGE:CXX>:${_opt}>")
+  endforeach()
+  foreach(_opt IN LISTS _c_opts)
+    target_compile_options("${_tgt}" PRIVATE
+      "$<$<COMPILE_LANGUAGE:C>:${_opt}>")
+  endforeach()
   if(_lopts)
     target_link_options("${_tgt}" PUBLIC ${_lopts})
   endif()

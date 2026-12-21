@@ -138,7 +138,8 @@ module_deps_options(code/tools/t1
 # 项目级默认参数（必须在第一次 module_deps 之前调用；INTERFACE 模块自动跳过）
 module_deps_default_options(
   DEFINITIONS PROJECT_STRICT=1
-  COMPILE_OPTIONS -Wall -Wextra -Werror=return-type
+  CXX_COMPILE_OPTIONS -Wall -Wextra -Werror=return-type
+  C_COMPILE_OPTIONS -Wall -Werror=implicit-function-declaration
   LINK_OPTIONS -Wl,--as-needed
   LINK_LIBRARIES extra_static_lib
   INCLUDE code ft
@@ -172,5 +173,5 @@ module_deps_export_includes("${CMAKE_BINARY_DIR}/includes.json")
 ## 9. 下一步
 
 - 完整 API 与设计：`README.md`
-- 示例依赖图与 77 个测试：`CMakeLists.txt`、`tests/`、`ft/`
+- 示例依赖图与 79 个测试：`CMakeLists.txt`、`tests/`、`ft/`
 - CI：`.github/workflows/ci.yml`

@@ -116,7 +116,8 @@ module_deps_options(code/tools/t1
 module_deps_default_options(
   DEFINITIONS PROJECT_STRICT=1
   PUBLIC_DEFINITIONS API_VERSION=1
-  COMPILE_OPTIONS -Wall -Wextra -Werror=return-type
+  CXX_COMPILE_OPTIONS -Wall -Wextra -Werror=return-type
+  C_COMPILE_OPTIONS -Wall -Werror=implicit-function-declaration
   LINK_OPTIONS -Wl,--as-needed
   LINK_DIRS /opt/project/lib
   LINK_LIBRARIES extra_static_lib
@@ -128,6 +129,7 @@ module_deps_default_options(
 - 必须在当前 namespace 第一次 `module_deps()` 之前调用；
 - 只应用到可编译 target；`INTERFACE` header-only 模块自动跳过；
 - `INCLUDE` / `EXCLUDE` 是按模块路径前缀匹配；
+- `CXX_COMPILE_OPTIONS` / `C_COMPILE_OPTIONS`（以及对应的 `CXX_DEFINITIONS` / `C_DEFINITIONS`）按语言过滤；
 - 默认选项是基线，后续 `module_deps_options(<module> ...)` 可覆盖。
 
 
@@ -350,7 +352,7 @@ ctest --test-dir build --output-on-failure
 
 ```bash
 ./build.sh                              # 构建 examples/simple1（独立示例）
-./build.sh --framework-tests            # 构建并运行 77 个框架回归用例
+./build.sh --framework-tests            # 构建并运行 79 个框架回归用例
 ./build.sh --clean -i /tmp/prefix       # 清理后构建测试，再安装到 /tmp/prefix
 ./build.sh --test-only                  # 仅跑测试
 ./build.sh --no-strict                  # 关闭 STRICT_PUBLIC_HEADERS 检查
@@ -399,6 +401,9 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `default_options_interface` | 通过 | 默认选项不会进入 INTERFACE 模块 |
 | `default_options_exclude` | 通过 | `EXCLUDE` 前缀排除模块 |
 | `default_options_order` | 配置失败 | 默认选项必须在模块声明前调用 |
+| `default_options_language` | 通过 | `CXX_COMPILE_OPTIONS` / `C_COMPILE_OPTIONS` 只作用于对应语言 |
+| `module_options_language` | 通过 | `CXX_DEFINITIONS` / `C_DEFINITIONS` 只作用于对应语言 |
+| `module_options_language` | 通过 | `CXX_DEFINITIONS` / `C_DEFINITIONS` 只作用于对应语言 |
 | `c_module` | 编译通过 | `.c` 模块（启用 C）被 C++ 模块消费 |
 | `std_standard` | 编译通过 | `STANDARD 20` 让模块用 C++20（项目默认 17） |
 | `linkopts` | 通过 | `LINK_OPTIONS` 进入链接命令且可运行 |
