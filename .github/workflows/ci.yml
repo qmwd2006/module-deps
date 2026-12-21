@@ -99,6 +99,15 @@ jobs:
         if: matrix.arch == 'x86_64'
         run: ./build.sh --clean --example real-leveldb
 
+      - name: Validate native presets
+        if: matrix.arch == 'x86_64'
+        working-directory: examples/real-leveldb
+        run: |
+          cmake --list-presets
+          cmake --preset default
+          cmake --build --preset default -j
+          ctest --preset default
+
       - name: Install package and build consumer (native)
         if: matrix.arch == 'x86_64'
         run: |
@@ -114,6 +123,42 @@ jobs:
         run: |
           ./build.sh --clean --example real-leveldb --arch aarch64
           file build/real-leveldb/aarch64/release/code_app | grep -q "ARM aarch64"
+
+  real-leveldb-bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ ccache libgtest-dev libbenchmark-dev
+
+      - name: Build benchmark and smoke-run
+        run: |
+          cmake -S examples/real-leveldb -B build/real-leveldb-bench \
+            -DMODULE_DEPS_BUILD_BENCH=ON -DMODULE_DEPS_USE_CCACHE=OFF
+          cmake --build build/real-leveldb-bench -j
+          ctest --test-dir build/real-leveldb-bench -R leveldb_bench_smoke --output-on-failure
+
+  real-leveldb-coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ ccache libgtest-dev gcovr
+
+      - name: Build and test with coverage
+        run: ./build.sh --coverage --example real-leveldb
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v5
+        with:
+          name: real-leveldb-coverage
+          path: build/real-leveldb/x86_64/coverage/coverage
 
   # P4: compile the same code for x86_64 and aarch64 (build-only cross job).
   arch-build:

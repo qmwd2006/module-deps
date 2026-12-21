@@ -33,6 +33,7 @@ module_deps_layers(
   third_party/leveldb/memenv
   third_party/leveldb/tools
   code/app
+  bench
   ft)
 
 # ---------------------------------------------------------------------------
@@ -90,6 +91,14 @@ module_deps(code/app
   third_party/leveldb/api
   third_party/leveldb/db)
 
+option(MODULE_DEPS_BUILD_BENCH "Build benchmark modules under bench/" OFF)
+if(MODULE_DEPS_BUILD_BENCH)
+  module_deps(bench/leveldb
+    third_party/leveldb/api
+    third_party/leveldb/db)
+  module_deps_bench(bench/leveldb)
+endif()
+
 # leveldb is intentionally compiled with exceptions/RTTI disabled.
 set(_leveldb_lib_modules
   third_party/leveldb/util
@@ -134,3 +143,10 @@ add_test(NAME leveldb_app COMMAND code_app)
 add_test(NAME leveldb_tools_usage COMMAND third_party_leveldb_tools)
 set_tests_properties(leveldb_tools_usage PROPERTIES
   PASS_REGULAR_EXPRESSION "Usage: leveldbutil")
+
+if(MODULE_DEPS_BUILD_BENCH)
+  add_test(NAME leveldb_bench_smoke
+    COMMAND bench_leveldb_bench --benchmark_min_time=0.01s)
+  set_tests_properties(leveldb_bench_smoke PROPERTIES
+    PASS_REGULAR_EXPRESSION "BM_LevelDB_PutGet")
+endif()

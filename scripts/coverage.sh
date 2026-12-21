@@ -3,6 +3,7 @@
 #
 # Usage:
 #   scripts/coverage.sh [--arch ARCH] [--build-dir DIR] [--no-build]
+#                       [--filter REGEX] [--test-regex REGEX]
 #
 # Requires gcovr (apk add gcovr / apt install gcovr) and gcc/gcov.
 set -euo pipefail
@@ -11,6 +12,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${MODULE_DEPS_PROJECT_ROOT:-}"
 EXAMPLE="${MODULE_DEPS_EXAMPLE:-simple1}"
 SOURCE_DIR=""
+SOURCE_FILTER="${MODULE_DEPS_SOURCE_FILTER:-}"
+TEST_REGEX="${MODULE_DEPS_TEST_REGEX:-}"
 ARCH="${ARCH:-}"
 BUILD_DIR="${BUILD_DIR:-}"
 DO_BUILD=1
@@ -23,6 +26,8 @@ while [[ $# -gt 0 ]]; do
     --source-dir) SOURCE_DIR="${2:?}"; shift 2 ;;
     --arch) ARCH="${2:?}"; shift 2 ;;
     --build-dir) BUILD_DIR="${2:?}"; shift 2 ;;
+    --filter) SOURCE_FILTER="${2:?}"; shift 2 ;;
+    --test-regex) TEST_REGEX="${2:?}"; shift 2 ;;
     --no-build) DO_BUILD=0; shift ;;
     --no-tests) DO_TESTS=0; shift ;;
     -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -51,6 +56,20 @@ fi
 if [[ -z "${BUILD_DIR}" ]]; then
   BUILD_DIR="${ROOT}/build/${EXAMPLE}/${ARCH}/coverage"
 fi
+if [[ -z "${SOURCE_FILTER}" ]]; then
+  if [[ "${EXAMPLE}" == "real-leveldb" ]]; then
+    SOURCE_FILTER="${SOURCE_DIR}/(code|third_party/leveldb)/.*"
+  else
+    SOURCE_FILTER="${SOURCE_DIR}/code/.*"
+  fi
+fi
+if [[ -z "${TEST_REGEX}" ]]; then
+  if [[ "${EXAMPLE}" == "real-leveldb" ]]; then
+    TEST_REGEX='^(leveldb_app|leveldb_tools_usage)$'
+  else
+    TEST_REGEX='^(run_b1|run_b2)$'
+  fi
+fi
 
 if [[ "${DO_BUILD}" == "1" ]]; then
   if [[ ! -x "${ROOT}/build.sh" ]]; then
@@ -71,7 +90,9 @@ fi
 
 if [[ "${DO_TESTS}" == "1" ]]; then
   echo "==> Coverage tests"
-  ctest --test-dir "${BUILD_DIR}" -R '^(run_b1|run_b2)$' --output-on-failure
+  if [[ -n "${TEST_REGEX}" ]]; then
+    ctest --test-dir "${BUILD_DIR}" -R "${TEST_REGEX}" --output-on-failure
+  fi
   ctest --test-dir "${BUILD_DIR}" -L ft --output-on-failure
 fi
 
@@ -79,19 +100,19 @@ OUT="${BUILD_DIR}/coverage"
 mkdir -p "${OUT}"
 echo "==> gcovr: ${BUILD_DIR} -> ${OUT}"
 gcovr --root "${ROOT}" \
-  --filter "${SOURCE_DIR}/code/.*" \
+  --filter "${SOURCE_FILTER}" \
   --exclude "${ROOT}/build/.*" \
   --txt > "${OUT}/coverage.txt"
 gcovr --root "${ROOT}" \
-  --filter "${SOURCE_DIR}/code/.*" \
+  --filter "${SOURCE_FILTER}" \
   --exclude "${ROOT}/build/.*" \
   --txt-metric branch > "${OUT}/coverage-branches.txt"
 gcovr --root "${ROOT}" \
-  --filter "${SOURCE_DIR}/code/.*" \
+  --filter "${SOURCE_FILTER}" \
   --exclude "${ROOT}/build/.*" \
   --xml-pretty -o "${OUT}/coverage.xml"
 gcovr --root "${ROOT}" \
-  --filter "${SOURCE_DIR}/code/.*" \
+  --filter "${SOURCE_FILTER}" \
   --exclude "${ROOT}/build/.*" \
   --html-details -o "${OUT}/index.html"
 

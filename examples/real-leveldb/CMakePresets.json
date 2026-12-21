@@ -1,0 +1,78 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 20, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Unix Makefiles",
+      "cacheVariables": {
+        "MODULE_DEPS_USE_CCACHE": "ON",
+        "MODULE_DEPS_STRICT_HEADERS": "ON"
+      }
+    },
+    {
+      "name": "default",
+      "displayName": "real-leveldb release (host native)",
+      "inherits": "base",
+      "binaryDir": "${sourceDir}/build/release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "MODULE_DEPS_VARIANT": "release",
+        "MODULE_DEPS_ENABLE_FT": "ON"
+      }
+    },
+    {
+      "name": "debug",
+      "displayName": "real-leveldb debug (host native)",
+      "inherits": "default",
+      "binaryDir": "${sourceDir}/build/debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "MODULE_DEPS_VARIANT": "debug"
+      }
+    },
+    {
+      "name": "x86_64-native",
+      "displayName": "real-leveldb x86_64 native",
+      "inherits": "default",
+      "binaryDir": "${sourceDir}/build/x86_64/release",
+      "cacheVariables": { "MODULE_DEPS_TARGET_ARCH": "x86_64" }
+    },
+    {
+      "name": "x86_64-cross",
+      "displayName": "real-leveldb x86_64 cross (from arm)",
+      "inherits": "x86_64-native",
+      "toolchainFile": "${sourceDir}/../../cmake/toolchains/x86_64-linux-gnu.cmake",
+      "cacheVariables": { "MODULE_DEPS_ENABLE_FT": "OFF" }
+    },
+    {
+      "name": "aarch64-native",
+      "displayName": "real-leveldb aarch64 native",
+      "inherits": "default",
+      "binaryDir": "${sourceDir}/build/aarch64/release",
+      "cacheVariables": { "MODULE_DEPS_TARGET_ARCH": "aarch64" }
+    },
+    {
+      "name": "aarch64-cross",
+      "displayName": "real-leveldb aarch64 cross (from x86)",
+      "inherits": "aarch64-native",
+      "toolchainFile": "${sourceDir}/../../cmake/toolchains/aarch64-linux-gnu.cmake",
+      "cacheVariables": { "MODULE_DEPS_ENABLE_FT": "OFF" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "default", "configurePreset": "default" },
+    { "name": "debug", "configurePreset": "debug" },
+    { "name": "x86_64-native", "configurePreset": "x86_64-native" },
+    { "name": "x86_64-cross", "configurePreset": "x86_64-cross" },
+    { "name": "aarch64-native", "configurePreset": "aarch64-native" },
+    { "name": "aarch64-cross", "configurePreset": "aarch64-cross" }
+  ],
+  "testPresets": [
+    { "name": "default", "configurePreset": "default", "output": { "outputOnFailure": true } },
+    { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } },
+    { "name": "x86_64-native", "configurePreset": "x86_64-native", "output": { "outputOnFailure": true } },
+    { "name": "aarch64-native", "configurePreset": "aarch64-native", "output": { "outputOnFailure": true } }
+  ]
+}

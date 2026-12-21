@@ -423,7 +423,7 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `unity_build` | 通过 | `module_deps_options(UNITY ON)` 实际启用 Unity 编译 |
 | `new_module_script` | 通过 | 脚本创建模块并在 `module_deps_check()` 前插入声明 |
 | `leveldb_app` / `ft_leveldb_*` | 运行 | real-leveldb：DB Put/Get、C API、memenv、leveldbutil；7 个测试 |
-| `real-leveldb` | 通过 | LevelDB P3：internal/private 头、生成 port_config、C API/memenv/tools、安装包消费、交叉构建 |
+| `real-leveldb` | 通过 | LevelDB P4：internal/private 头、C API/memenv/tools、安装包消费、presets、benchmark、coverage、交叉构建 |
 | `eclipse_project` | 通过 | 从 `compile_commands.json` 生成 `.project/.cproject`，树形链接与 include/define 校验通过 |
 
 ## 覆盖率
@@ -512,10 +512,12 @@ examples/
 │   │   └── third_party/json/inc
 │   └── ft/                    # 功能测试（module_deps_ft + GTest）
 ├── simple2/                   # 后续示例
-└── real-leveldb/              # 真实 LevelDB 多模块示例（P3）
+└── real-leveldb/              # 真实 LevelDB 多模块示例（P4）
     ├── CMakeLists.txt
+    ├── CMakePresets.json
     ├── code/app/
     ├── ft/{leveldb_smoke,leveldb_c_api,leveldb_memenv}/
+    ├── bench/leveldb/
     ├── package_consumer/
     └── third_party/leveldb/{api,port,util,table,db,capi,memenv,tools}
 ```

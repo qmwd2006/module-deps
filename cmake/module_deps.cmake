@@ -1357,6 +1357,17 @@ function(module_deps_bench module)
   endif()
   add_executable("${_btgt}" ${_benches})
   target_link_libraries("${_btgt}" PRIVATE "${_tgt}" benchmark::benchmark)
+  # A benchmark is compiled as an internal consumer of the module, so it needs
+  # the same direct dependency include roots as the module itself.
+  get_property(_deps GLOBAL PROPERTY "MODULE_DEPS_DEPS_${_tgt}")
+  foreach(_dep IN LISTS _deps)
+    _module_deps_target_lookup(_dtgt "${_dep}")
+    target_link_libraries("${_btgt}" PRIVATE "${_dtgt}")
+    get_property(_dint GLOBAL PROPERTY "MODULE_DEPS_INTERNAL_INCS_${_dtgt}")
+    if(_dint)
+      target_include_directories("${_btgt}" PRIVATE ${_dint})
+    endif()
+  endforeach()
 endfunction()
 
 # -----------------------------------------------------------------------------
