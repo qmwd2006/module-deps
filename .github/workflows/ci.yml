@@ -79,16 +79,41 @@ jobs:
 
   real-leveldb:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            cross_pkg: ""
+          - arch: aarch64
+            cross_pkg: g++-aarch64-linux-gnu
     steps:
       - uses: actions/checkout@v5
 
       - name: Install toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake g++ ccache libgtest-dev
+          sudo apt-get install -y cmake g++ ccache libgtest-dev ${{ matrix.cross_pkg }}
 
-      - name: Build/test LevelDB example
+      - name: Build/test LevelDB example (native)
+        if: matrix.arch == 'x86_64'
         run: ./build.sh --clean --example real-leveldb
+
+      - name: Install package and build consumer (native)
+        if: matrix.arch == 'x86_64'
+        run: |
+          cmake --install build/real-leveldb/x86_64/release --prefix "$RUNNER_TEMP/real-leveldb-prefix"
+          cmake -S examples/real-leveldb/package_consumer \
+                -B build/real-leveldb/package-consumer \
+                -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/real-leveldb-prefix"
+          cmake --build build/real-leveldb/package-consumer -j
+          ./build/real-leveldb/package-consumer/real_leveldb_consumer
+
+      - name: Build LevelDB example (aarch64 cross)
+        if: matrix.arch == 'aarch64'
+        run: |
+          ./build.sh --clean --example real-leveldb --arch aarch64
+          file build/real-leveldb/aarch64/release/code_app | grep -q "ARM aarch64"
 
   # P4: compile the same code for x86_64 and aarch64 (build-only cross job).
   arch-build:

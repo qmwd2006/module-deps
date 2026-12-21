@@ -422,8 +422,8 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `bench_case` | 通过 | `module_deps_bench` 生成 Google Benchmark 可执行 |
 | `unity_build` | 通过 | `module_deps_options(UNITY ON)` 实际启用 Unity 编译 |
 | `new_module_script` | 通过 | 脚本创建模块并在 `module_deps_check()` 前插入声明 |
-| `leveldb_app` / `ft_leveldb_smoke` | 运行 | real-leveldb：打开临时 DB 并 Put/Get |
-| `real-leveldb` | 通过 | LevelDB P2：内部头 private/internal、生成 port_config、strict 公共头检查 |
+| `leveldb_app` / `ft_leveldb_*` | 运行 | real-leveldb：DB Put/Get、C API、memenv、leveldbutil；7 个测试 |
+| `real-leveldb` | 通过 | LevelDB P3：internal/private 头、生成 port_config、C API/memenv/tools、安装包消费、交叉构建 |
 | `eclipse_project` | 通过 | 从 `compile_commands.json` 生成 `.project/.cproject`，树形链接与 include/define 校验通过 |
 
 ## 覆盖率
@@ -512,10 +512,11 @@ examples/
 │   │   └── third_party/json/inc
 │   └── ft/                    # 功能测试（module_deps_ft + GTest）
 ├── simple2/                   # 后续示例
-└── real-leveldb/              # 真实 LevelDB 多模块示例（P2）
+└── real-leveldb/              # 真实 LevelDB 多模块示例（P3）
     ├── CMakeLists.txt
     ├── code/app/
-    ├── ft/leveldb_smoke/
+    ├── ft/{leveldb_smoke,leveldb_c_api,leveldb_memenv}/
+    ├── package_consumer/
     └── third_party/leveldb/{api,port,util,table,db,capi,memenv,tools}
 ```
 

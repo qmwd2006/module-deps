@@ -37,7 +37,7 @@ module_deps_layers(
 
 # ---------------------------------------------------------------------------
 # leveldb modules. Public API headers are in api/inc. Module-internal headers
-# live in util|table/internal, db|memenv/private, so upstream include paths
+# live in port|util|table|memenv/internal and db/private, so upstream include paths
 # such as "db/db_impl.h" keep working without exposing them to public consumers.
 # ---------------------------------------------------------------------------
 module_deps(third_party/leveldb/api)
@@ -107,15 +107,30 @@ endforeach()
 module_deps_options(third_party/leveldb/util INTERNAL_INCLUDE internal)
 module_deps_options(third_party/leveldb/table INTERNAL_INCLUDE internal)
 module_deps_options(third_party/leveldb/db PRIVATE_INCLUDE private)
-module_deps_options(third_party/leveldb/memenv PRIVATE_INCLUDE private)
+module_deps_options(third_party/leveldb/memenv INTERNAL_INCLUDE internal)
 
 module_deps_link(third_party/leveldb/db PUBLIC Threads::Threads)
 module_deps_link(third_party/leveldb/util PRIVATE Threads::Threads)
 
+option(MODULE_DEPS_ENABLE_FT "Build functional tests under ft/" ON)
+if(MODULE_DEPS_ENABLE_FT)
+  add_subdirectory(ft)
+endif()
+
 # Public headers are the api/ module only; internals are private/internal.
-module_deps_check(STRICT_PUBLIC_HEADERS)
+option(MODULE_DEPS_STRICT_HEADERS
+  "Fail if a module's public header includes another module's header" ON)
+if(MODULE_DEPS_STRICT_HEADERS)
+  module_deps_check(STRICT_PUBLIC_HEADERS)
+else()
+  module_deps_check()
+endif()
+
+module_deps_install(PACKAGE real_leveldb FIND_DEPENDENCIES Threads)
 
 module_deps_export_graph("${CMAKE_BINARY_DIR}/leveldb-module-graph.json")
 
 add_test(NAME leveldb_app COMMAND code_app)
-add_subdirectory(ft)
+add_test(NAME leveldb_tools_usage COMMAND third_party_leveldb_tools)
+set_tests_properties(leveldb_tools_usage PROPERTIES
+  PASS_REGULAR_EXPRESSION "Usage: leveldbutil")
