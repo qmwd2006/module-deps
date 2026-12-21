@@ -115,7 +115,8 @@ module_deps(code/bin/hello code/hello)
 - **include 不传递**：`b2 -> t3 -> l2` 时，`b2` 不能直接 include `l2` 的头，除非 `b2` 自己声明 `l2`。
 - 违反时报 `No such file or directory`（编译期），或由 `module_deps_check()` 在配置期给出更清晰的错误。
 - 纯头文件模块（只有 `inc/`）不能声明依赖；需要依赖就加 `src/`。
-- `inc/` 公共头不要 include 同模块 `src/` 下的私有头（严格模式下会报错）。
+- `inc/` 公共头不要 include 同模块 `src/`、`PRIVATE_INCLUDE` 或 `INTERNAL_INCLUDE` 下的头（严格模式下会报错）。
+- 模块内部头用 `PRIVATE_INCLUDE`（仅自身）或 `INTERNAL_INCLUDE`（自身 + 直接依赖）加入；不要再塞进 `inc/`。
 
 ## 7. 常用可选能力
 
@@ -129,7 +130,10 @@ module_deps_options(code/tools/t1
   COMPILE_OPTIONS -Wall
   LINK_OPTIONS -Wl,--no-undefined
   STANDARD 20
-  UNITY ON)
+  UNITY ON
+  PRIVATE_INCLUDE private
+  INTERNAL_INCLUDE internal
+  GENERATED_INCLUDE ${CMAKE_CURRENT_BINARY_DIR}/gen)
 
 # 外部 target（PUBLIC 让公共头用到的外部头也传播）
 module_deps_link(code/tools/t1 PUBLIC fmt::fmt)
@@ -150,7 +154,8 @@ module_deps_export_includes("${CMAKE_BINARY_DIR}/includes.json")
 | `No such file or directory` | 依赖未声明，或依赖未先声明；补 `module_deps()` 或调整顺序 |
 | `not a declared dependency` | `module_deps_check()` 命中相对路径/未声明 include |
 | `header-only module ... cannot declare dependencies` | 纯头文件模块加了依赖；加 `src/` |
-| `INCLUDE_DIRS is not allowed` | include 根固定；generated 头放 `inc/` 或用 protobuf 集成 |
+| `INCLUDE_DIRS is not allowed` | include 根固定；用 `PRIVATE_INCLUDE` / `INTERNAL_INCLUDE` / `GENERATED_INCLUDE` |
+| 私有头被消费者 include | 检查模块是否把内部头放到了 `inc/`；应改用 `PRIVATE_INCLUDE` 或 `INTERNAL_INCLUDE` |
 | `layer violation` | 依赖指向了更高层；调整层序或依赖 |
 | `cannot analyze computed #include` | `#include MACRO` 无法静态解析（warning，不影响编译） |
 | 头文件检查很慢 | 扫描缓存位于 `build/module_deps_scan_cache.txt`，删除可强制重扫 |
@@ -158,5 +163,5 @@ module_deps_export_includes("${CMAKE_BINARY_DIR}/includes.json")
 ## 9. 下一步
 
 - 完整 API 与设计：`README.md`
-- 示例依赖图与 65 个测试：`CMakeLists.txt`、`tests/`、`ft/`
+- 示例依赖图与 71 个测试：`CMakeLists.txt`、`tests/`、`ft/`
 - CI：`.github/workflows/ci.yml`

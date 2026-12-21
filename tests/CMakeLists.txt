@@ -42,6 +42,12 @@ set_tests_properties(protobuf_import_run PROPERTIES
   DEPENDS protobuf_import
   PASS_REGULAR_EXPRESSION "7")
 _add_case(json                       PASS "")
+_add_case(private_include           PASS "")
+_add_case(private_include_leak      BUILD_FAIL "No such file")
+_add_case(internal_include          PASS "")
+_add_case(internal_transitive       BUILD_FAIL "No such file")
+_add_case(generated_include         PASS "")
+_add_case(generated_public          PASS "")
 
 # json: the executable built by the case must run and produce real JSON.
 add_test(NAME json_run

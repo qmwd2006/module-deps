@@ -36,11 +36,27 @@ module_deps_layers(
   ft)
 
 # ---------------------------------------------------------------------------
-# leveldb modules. Internal headers live in each module's inc/ so upstream
-# include paths such as "db/db_impl.h", "table/format.h" keep working.
+# leveldb modules. Public API headers are in api/inc. Module-internal headers
+# live in util|table/internal, db|memenv/private, so upstream include paths
+# such as "db/db_impl.h" keep working without exposing them to public consumers.
 # ---------------------------------------------------------------------------
 module_deps(third_party/leveldb/api)
 module_deps(third_party/leveldb/port)
+
+set(_leveldb_port_gen "${CMAKE_CURRENT_BINARY_DIR}/module_deps_gen/leveldb_port")
+file(MAKE_DIRECTORY "${_leveldb_port_gen}/port")
+set(HAVE_FDATASYNC 1)
+set(HAVE_FULLFSYNC 0)
+set(HAVE_O_CLOEXEC 1)
+set(HAVE_CRC32C 0)
+set(HAVE_SNAPPY 0)
+set(HAVE_ZSTD 0)
+configure_file(
+  "${CMAKE_CURRENT_SOURCE_DIR}/third_party/leveldb/port/port_config.h.in"
+  "${_leveldb_port_gen}/port/port_config.h" @ONLY)
+module_deps_options(third_party/leveldb/port
+  INTERNAL_INCLUDE internal
+  GENERATED_INCLUDE "${_leveldb_port_gen}")
 
 module_deps(third_party/leveldb/util
   third_party/leveldb/api
@@ -88,11 +104,16 @@ foreach(_m IN LISTS _leveldb_lib_modules)
     COMPILE_OPTIONS -fno-exceptions -fno-rtti)
 endforeach()
 
+module_deps_options(third_party/leveldb/util INTERNAL_INCLUDE internal)
+module_deps_options(third_party/leveldb/table INTERNAL_INCLUDE internal)
+module_deps_options(third_party/leveldb/db PRIVATE_INCLUDE private)
+module_deps_options(third_party/leveldb/memenv PRIVATE_INCLUDE private)
+
 module_deps_link(third_party/leveldb/db PUBLIC Threads::Threads)
 module_deps_link(third_party/leveldb/util PRIVATE Threads::Threads)
 
-# Internal headers are exposed for this P1 example (strict intentionally off).
-module_deps_check()
+# Public headers are the api/ module only; internals are private/internal.
+module_deps_check(STRICT_PUBLIC_HEADERS)
 
 module_deps_export_graph("${CMAKE_BINARY_DIR}/leveldb-module-graph.json")
 

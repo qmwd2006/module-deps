@@ -28,7 +28,8 @@
 #
 #       module_deps_link(<module> [PUBLIC|PRIVATE|INTERFACE] <target> ...)  # external/imported targets
 #       module_deps_check([STRICT_PUBLIC_HEADERS])   # default-enforced; strict adds public-header rules
-#       module_deps_options(<module> [DEFINITIONS ...] [COMPILE_OPTIONS ...] [LINK_OPTIONS ...] [LINK_DIRS ...] [STANDARD <n>] [UNITY ON|OFF])
+#       module_deps_options(<module> [DEFINITIONS ...] [COMPILE_OPTIONS ...] [LINK_OPTIONS ...] [LINK_DIRS ...] [STANDARD <n>] [UNITY ON|OFF]
+#                            [PRIVATE_INCLUDE <dir>...] [INTERNAL_INCLUDE <dir>...] [GENERATED_INCLUDE <dir>...])
 #       module_deps_layers(<layer-prefix> ...)       # bottom -> top; deps may only go same/lower
 #       module_deps_test(<module>)                   # <module>/test/*.cpp + GTest + ctest
 #       module_deps_ft(<ft-module> [deps...])        # ft/ functional tests + GTest + ctest
@@ -47,9 +48,15 @@
 # reach a module not declared as a dependency.
 #
 # Include visibility rules (enforced by the compiler, not by convention):
-#   * A module compiles with exactly two kinds of include roots:
-#         - its own  <module>/inc
-#         - the <dep>/inc of every module listed in its module_deps() call
+#   * Public headers live in <module>/inc and are visible to direct dependents.
+#   * PRIVATE_INCLUDE roots are visible only while compiling the module itself.
+#   * INTERNAL_INCLUDE roots are visible to the module and its direct dependents,
+#     but are never exported to public consumers.
+#   * GENERATED_INCLUDE roots are build-interface include roots (generated
+#     headers) exposed like inc/ to direct dependents; not installed unless the
+#     module installs them explicitly.
+#   * A module compiles with its own include roots plus the public/generated/
+#     internal include roots of every module listed in its module_deps() call.
 #   * Dependencies are NOT transitive. If t2 -> t1 -> i1, a file in t2 may
 #     include t1's headers but NOT i1's headers unless t2 lists i1 itself.
 #   * A module therefore cannot include a header of a module it did not
@@ -344,6 +351,14 @@ function(_module_deps_finalize)
               "module_deps: layer violation: '${_module}' (${_ml}) cannot depend on "
               "higher layer '${_dep}' (${_dl})")
           endif()
+        endif()
+        # INTERNAL_INCLUDE roots are module-to-module headers: visible while
+        # compiling this target and its direct dependents, but not exported to
+        # public consumers. Inject them explicitly because the dependency is
+        # linked PRIVATE.
+        get_property(_dint GLOBAL PROPERTY "MODULE_DEPS_INTERNAL_INCS_${_dtgt}")
+        if(_dint)
+          target_include_directories("${_tgt}" PRIVATE ${_dint})
         endif()
         # PRIVATE: the dependency's include roots are used to build *this*
         # target, but are NOT re-exported to targets linking this one.
@@ -833,52 +848,86 @@ function(_module_deps_scan_includes module strict_public out_edges out_violation
   get_property(_dir GLOBAL PROPERTY "MODULE_DEPS_DIR_${_tgt}")
   get_property(_deps GLOBAL PROPERTY "MODULE_DEPS_DEPS_${_tgt}")
 
+  # Include roots used by this module's own files:
+  #   own inc + own PRIVATE_INCLUDE/INTERNAL_INCLUDE/GENERATED_INCLUDE
+  #   plus each direct dependency's public inc, generated and internal roots.
   set(_roots "")
   get_property(_own_inc GLOBAL PROPERTY "MODULE_DEPS_INC_${_tgt}")
   if(_own_inc)
     list(APPEND _roots "${_own_inc}")
   endif()
+  set(_own_private_roots "")
+  foreach(_prop IN ITEMS MODULE_DEPS_PRIVATE_INCS MODULE_DEPS_INTERNAL_INCS MODULE_DEPS_GENERATED_INCS)
+    get_property(_vals GLOBAL PROPERTY "${_prop}_${_tgt}")
+    foreach(_v IN LISTS _vals)
+      list(APPEND _roots "${_v}")
+      if(_prop MATCHES "PRIVATE|INTERNAL")
+        list(APPEND _own_private_roots "${_v}")
+      endif()
+    endforeach()
+  endforeach()
   foreach(_dep IN LISTS _deps)
     _module_deps_target_lookup(_dtgt "${_dep}")
     get_property(_dinc GLOBAL PROPERTY "MODULE_DEPS_INC_${_dtgt}")
     if(_dinc)
       list(APPEND _roots "${_dinc}")
     endif()
+    foreach(_prop IN ITEMS MODULE_DEPS_GENERATED_INCS MODULE_DEPS_INTERNAL_INCS)
+      get_property(_vals GLOBAL PROPERTY "${_prop}_${_dtgt}")
+      foreach(_v IN LISTS _vals)
+        list(APPEND _roots "${_v}")
+      endforeach()
+    endforeach()
   endforeach()
 
   set(_arch "${MODULE_DEPS_TARGET_ARCH}")
   if(_arch STREQUAL "")
     set(_arch "${CMAKE_SYSTEM_PROCESSOR}")
   endif()
-  set(_files "")
+
+  set(_scan_dirs "")
   foreach(_sub inc src)
     if(IS_DIRECTORY "${_dir}/${_sub}")
-      file(GLOB_RECURSE _found CONFIGURE_DEPENDS "${_dir}/${_sub}/*")
-      foreach(_f IN LISTS _found)
-        if(IS_DIRECTORY "${_f}")
+      list(APPEND _scan_dirs "${_dir}/${_sub}")
+    endif()
+  endforeach()
+  foreach(_prop IN ITEMS MODULE_DEPS_PRIVATE_INCS MODULE_DEPS_INTERNAL_INCS)
+    get_property(_vals GLOBAL PROPERTY "${_prop}_${_tgt}")
+    foreach(_v IN LISTS _vals)
+      if(IS_DIRECTORY "${_v}")
+        list(APPEND _scan_dirs "${_v}")
+      endif()
+    endforeach()
+  endforeach()
+  if(_scan_dirs)
+    list(REMOVE_DUPLICATES _scan_dirs)
+  endif()
+
+  set(_files "")
+  foreach(_scan_dir IN LISTS _scan_dirs)
+    file(GLOB_RECURSE _found CONFIGURE_DEPENDS "${_scan_dir}/*")
+    foreach(_f IN LISTS _found)
+      if(IS_DIRECTORY "${_f}")
+        continue()
+      endif()
+      string(FIND "${_f}" "${_dir}/src/arch/" _apos)
+      if(_apos EQUAL 0)
+        file(RELATIVE_PATH _ar "${_dir}/src/arch" "${_f}")
+        string(FIND "${_ar}" "/" _aslash)
+        if(_aslash GREATER -1)
+          string(SUBSTRING "${_ar}" 0 ${_aslash} _ad)
+        else()
+          set(_ad "")
+        endif()
+        if(NOT _ad STREQUAL "common" AND NOT _ad STREQUAL "${_arch}")
           continue()
         endif()
-        if(_sub STREQUAL "src")
-          string(FIND "${_f}" "${_dir}/src/arch/" _apos)
-          if(_apos EQUAL 0)
-            file(RELATIVE_PATH _ar "${_dir}/src/arch" "${_f}")
-            string(FIND "${_ar}" "/" _aslash)
-            if(_aslash GREATER -1)
-              string(SUBSTRING "${_ar}" 0 ${_aslash} _ad)
-            else()
-              set(_ad "")
-            endif()
-            if(NOT _ad STREQUAL "common" AND NOT _ad STREQUAL "${_arch}")
-              continue()
-            endif()
-          endif()
-        endif()
-        get_filename_component(_ext "${_f}" EXT)
-        if(_ext MATCHES "^\\.(h|hh|hpp|hxx|inl|ipp|tpp|c|cc|cpp|cxx)$")
-          list(APPEND _files "${_f}")
-        endif()
-      endforeach()
-    endif()
+      endif()
+      get_filename_component(_ext "${_f}" EXT)
+      if(_ext MATCHES "^\\.(h|hh|hpp|hxx|inl|ipp|tpp|c|cc|cpp|cxx)$")
+        list(APPEND _files "${_f}")
+      endif()
+    endforeach()
   endforeach()
 
   set(_edges "")
@@ -934,13 +983,24 @@ function(_module_deps_scan_includes module strict_public out_edges out_violation
       endif()
 
       string(FIND "${_file}" "${_dir}/inc/" _pubpos)
-      string(FIND "${_resolved}" "${_dir}/src/" _srcpos)
 
-      # strict: a public header must not pull in its own module's src/ headers
-      # (they are not shipped to consumers).
-      if(strict_public AND _pubpos EQUAL 0 AND _srcpos EQUAL 0)
+      # strict: a public header must not pull in its own module's src/,
+      # PRIVATE_INCLUDE or INTERNAL_INCLUDE headers (they are not public API).
+      set(_nonpublic_hit FALSE)
+      string(FIND "${_resolved}" "${_dir}/src/" _srcpos)
+      if(_srcpos EQUAL 0)
+        set(_nonpublic_hit TRUE)
+      endif()
+      foreach(_pr IN LISTS _own_private_roots)
+        string(FIND "${_resolved}" "${_pr}/" _ppos)
+        if(_ppos EQUAL 0)
+          set(_nonpublic_hit TRUE)
+          break()
+        endif()
+      endforeach()
+      if(strict_public AND _pubpos EQUAL 0 AND _nonpublic_hit)
         list(APPEND _viol
-          "module '${module}' public header '${_file}' includes private header '${_hdr}' from its src/ (public headers must not include src/)")
+          "module '${module}' public header '${_file}' includes private header '${_hdr}' from a non-public include root (public headers must not include src/private/internal headers)")
         continue()
       endif()
 
@@ -1091,7 +1151,8 @@ function(module_deps_install)
     endif()
 
     get_property(_gendir GLOBAL PROPERTY "MODULE_DEPS_PROTO_${_tgt}")
-    if(_inc OR _gendir)
+    get_property(_genincs GLOBAL PROPERTY "MODULE_DEPS_GENERATED_INCS_${_tgt}")
+    if(_inc OR _gendir OR _genincs)
       # Per-module include root: keeps headers isolated after install, so an
       # imported module exposes only its own headers (its deps stay LINK_ONLY,
       # i.e. not include-propagated) -- non-transitivity survives install.
@@ -1103,6 +1164,14 @@ function(module_deps_install)
         install(DIRECTORY "${_gendir}/" DESTINATION "${_incdest}"
           FILES_MATCHING PATTERN "*.pb.h")
       endif()
+      foreach(_gd IN LISTS _genincs)
+        if(IS_DIRECTORY "${_gd}")
+          install(DIRECTORY "${_gd}/" DESTINATION "${_incdest}"
+            FILES_MATCHING
+            PATTERN "*.h" PATTERN "*.hh" PATTERN "*.hpp" PATTERN "*.hxx"
+            PATTERN "*.inl" PATTERN "*.ipp" PATTERN "*.tpp")
+        endif()
+      endforeach()
       install(TARGETS "${_tgt}" EXPORT "${_export}"
         ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
         LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
@@ -1456,20 +1525,26 @@ endfunction()
 # -----------------------------------------------------------------------------
 # module_deps_options(<module>
 #     [DEFINITIONS <def>...] [COMPILE_OPTIONS <opt>...]
-#     [LINK_OPTIONS <opt>...] [LINK_DIRS <dir>...])
+#     [LINK_OPTIONS <opt>...] [LINK_DIRS <dir>...]
+#     [PRIVATE_INCLUDE <dir>...] [INTERNAL_INCLUDE <dir>...]
+#     [GENERATED_INCLUDE <dir>...])
 #   Per-module build configuration:
-#     - DEFINITIONS     -> target_compile_definitions PRIVATE
-#     - COMPILE_OPTIONS -> target_compile_options PRIVATE
-#     - LINK_OPTIONS    -> target_link_options PUBLIC (so the final link sees them)
-#     - LINK_DIRS       -> target_link_directories PUBLIC as $<BUILD_INTERFACE:> (relative to source root; not exported)
+#     - DEFINITIONS       -> target_compile_definitions PRIVATE
+#     - COMPILE_OPTIONS   -> target_compile_options PRIVATE
+#     - LINK_OPTIONS      -> target_link_options PUBLIC (so the final link sees them)
+#     - LINK_DIRS         -> target_link_directories PUBLIC as $<BUILD_INTERFACE:> (relative to source root; not exported)
+#     - PRIVATE_INCLUDE   -> only this module's compilation; never propagated
+#     - INTERNAL_INCLUDE   -> this module + direct dependents; not exported
+#     - GENERATED_INCLUDE -> generated headers; this module + direct dependents;
+#                            build-interface only (not installed automatically)
+#   Relative include dirs are relative to the module directory; absolute dirs
+#   (typically ${CMAKE_CURRENT_BINARY_DIR}/...) are used as-is.
 #   Generator expressions ($<CONFIG:...>) are allowed in any option list.
 #
-#   IMPORTANT: include directories CANNOT be set here. A module's include roots
-#   are fixed to its own inc/ plus its declared dependencies (module_deps); that
-#   is precisely what enforces non-transitive header visibility. Passing
-#   INCLUDE_DIRS is a hard error. For generated headers, produce them under the
-#   module's inc/ (or rely on the protobuf integration which wires gen dirs).
-#   Header-only modules have no compilation unit, so this is rejected too.
+#   IMPORTANT: INCLUDE_DIRS is still a hard error. Public include roots stay
+#   fixed to inc/ plus declared dependencies; the three include options above
+#   are the only controlled extension points. Header-only modules can use
+#   GENERATED_INCLUDE (INTERFACE), but not PRIVATE_INCLUDE/INTERNAL_INCLUDE.
 # -----------------------------------------------------------------------------
 function(_module_deps_abs_paths out)
   if(DEFINED MODULE_DEPS_SOURCE_ROOT AND NOT "${MODULE_DEPS_SOURCE_ROOT}" STREQUAL "")
@@ -1490,6 +1565,33 @@ function(_module_deps_abs_paths out)
   set(${out} "${_res}" PARENT_SCOPE)
 endfunction()
 
+function(_module_deps_module_paths out module)
+  _module_deps_module_dir(_dir "${module}")
+  set(_res "")
+  foreach(_d IN LISTS ARGN)
+    if(IS_ABSOLUTE "${_d}")
+      set(_dd "${_d}")
+    else()
+      set(_dd "${_dir}/${_d}")
+    endif()
+    cmake_path(NORMAL_PATH _dd)
+    list(APPEND _res "${_dd}")
+  endforeach()
+  set(${out} "${_res}" PARENT_SCOPE)
+endfunction()
+
+# Append include roots to a per-target global property.
+function(_module_deps_add_include_property tgt prop)
+  get_property(_cur GLOBAL PROPERTY "${prop}_${tgt}")
+  foreach(_d IN LISTS ARGN)
+    list(APPEND _cur "${_d}")
+  endforeach()
+  if(_cur)
+    list(REMOVE_DUPLICATES _cur)
+  endif()
+  set_property(GLOBAL PROPERTY "${prop}_${tgt}" "${_cur}")
+endfunction()
+
 function(module_deps_options module)
   cmake_path(NORMAL_PATH module)
   _module_deps_target_lookup(_tgt "${module}")
@@ -1498,11 +1600,6 @@ function(module_deps_options module)
       "module_deps_options: module '${module}' is not declared; call module_deps() first")
   endif()
   get_target_property(_type "${_tgt}" TYPE)
-  if(_type STREQUAL "INTERFACE_LIBRARY")
-    message(FATAL_ERROR
-      "module_deps_options: header-only module '${module}' has no compilation unit; "
-      "add a src/ directory or use module_deps_link() for external targets")
-  endif()
 
   set(_defs "")
   set(_opts "")
@@ -1510,16 +1607,21 @@ function(module_deps_options module)
   set(_ldirs "")
   set(_std "")
   set(_unity "")
+  set(_private "")
+  set(_internal "")
+  set(_generated "")
   set(_mode "")
   foreach(_a IN LISTS ARGN)
     if(_a STREQUAL "INCLUDE_DIRS")
       message(FATAL_ERROR
         "module_deps_options: INCLUDE_DIRS is not allowed; a module's include roots are "
-        "fixed to its own inc/ plus its declared dependencies. Put generated headers under "
-        "inc/ (or let the protobuf integration wire its gen dir) instead.")
+        "fixed to its own inc/ plus its declared dependencies. Use PRIVATE_INCLUDE for "
+        "module-private headers or GENERATED_INCLUDE for generated directories.")
     elseif(_a STREQUAL "DEFINITIONS" OR _a STREQUAL "COMPILE_OPTIONS"
            OR _a STREQUAL "LINK_OPTIONS" OR _a STREQUAL "LINK_DIRS"
-           OR _a STREQUAL "STANDARD" OR _a STREQUAL "UNITY")
+           OR _a STREQUAL "STANDARD" OR _a STREQUAL "UNITY"
+           OR _a STREQUAL "PRIVATE_INCLUDE" OR _a STREQUAL "INTERNAL_INCLUDE"
+           OR _a STREQUAL "GENERATED_INCLUDE")
       set(_mode "${_a}")
     elseif(_mode STREQUAL "DEFINITIONS")
       list(APPEND _defs "${_a}")
@@ -1533,11 +1635,36 @@ function(module_deps_options module)
       set(_std "${_a}")
     elseif(_mode STREQUAL "UNITY")
       set(_unity "${_a}")
+    elseif(_mode STREQUAL "PRIVATE_INCLUDE")
+      list(APPEND _private "${_a}")
+    elseif(_mode STREQUAL "INTERNAL_INCLUDE")
+      list(APPEND _internal "${_a}")
+    elseif(_mode STREQUAL "GENERATED_INCLUDE")
+      list(APPEND _generated "${_a}")
     else()
       message(FATAL_ERROR
-        "module_deps_options: unexpected argument '${_a}'; expected DEFINITIONS/COMPILE_OPTIONS/LINK_OPTIONS/LINK_DIRS/STANDARD/UNITY first")
+        "module_deps_options: unexpected argument '${_a}'; expected DEFINITIONS/COMPILE_OPTIONS/LINK_OPTIONS/LINK_DIRS/STANDARD/UNITY/PRIVATE_INCLUDE/INTERNAL_INCLUDE/GENERATED_INCLUDE first")
     endif()
   endforeach()
+
+  _module_deps_module_paths(_privdirs "${module}" ${_private})
+  _module_deps_module_paths(_intdirs "${module}" ${_internal})
+  _module_deps_module_paths(_gendirs "${module}" ${_generated})
+
+  if(_type STREQUAL "INTERFACE_LIBRARY")
+    if(_privdirs OR _intdirs OR _defs OR _opts OR _lopts OR _ldirs OR _std OR _unity)
+      message(FATAL_ERROR
+        "module_deps_options: header-only module '${module}' has no compilation unit; "
+        "only GENERATED_INCLUDE is supported (add src/ for PRIVATE_INCLUDE/INTERNAL_INCLUDE)")
+    endif()
+    if(_gendirs)
+      foreach(_d IN LISTS _gendirs)
+        target_include_directories("${_tgt}" INTERFACE "$<BUILD_INTERFACE:${_d}>")
+      endforeach()
+      _module_deps_add_include_property("${_tgt}" MODULE_DEPS_GENERATED_INCS ${_gendirs})
+    endif()
+    return()
+  endif()
 
   if(_unity)
     set_target_properties("${_tgt}" PROPERTIES UNITY_BUILD ON)
@@ -1565,6 +1692,28 @@ function(module_deps_options module)
       list(APPEND _bi_ldirs "$<BUILD_INTERFACE:${_d}>")
     endforeach()
     target_link_directories("${_tgt}" PUBLIC ${_bi_ldirs})
+  endif()
+  if(_privdirs)
+    foreach(_d IN LISTS _privdirs)
+      target_include_directories("${_tgt}" PRIVATE "${_d}")
+    endforeach()
+    _module_deps_add_include_property("${_tgt}" MODULE_DEPS_PRIVATE_INCS ${_privdirs})
+  endif()
+  if(_intdirs)
+    foreach(_d IN LISTS _intdirs)
+      target_include_directories("${_tgt}" PRIVATE "${_d}")
+    endforeach()
+    _module_deps_add_include_property("${_tgt}" MODULE_DEPS_INTERNAL_INCS ${_intdirs})
+  endif()
+  if(_gendirs)
+    set(_gen_visibility "PUBLIC")
+    if(_type STREQUAL "EXECUTABLE")
+      set(_gen_visibility "PRIVATE")
+    endif()
+    foreach(_d IN LISTS _gendirs)
+      target_include_directories("${_tgt}" ${_gen_visibility} "$<BUILD_INTERFACE:${_d}>")
+    endforeach()
+    _module_deps_add_include_property("${_tgt}" MODULE_DEPS_GENERATED_INCS ${_gendirs})
   endif()
 endfunction()
 

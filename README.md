@@ -1,6 +1,6 @@
 # module-deps
 
-基于 CMake 的 C++ 模块依赖与头文件可见性管理。可复用核心在仓库根；示例在 `examples/simple1`（后续 `examples/simple2`）。
+基于 CMake 的 C++ 模块依赖与头文件可见性管理。可复用核心在仓库根；示例在 `examples/simple1`、`examples/real-leveldb`（以及后续 `examples/simple2`）。
 
 > 首次使用请看 **[docs/getting-started.md](docs/getting-started.md)**（最短上手路径）。本文是完整参考。
 
@@ -98,12 +98,15 @@ module_deps_options(code/tools/t1
   LINK_OPTIONS -Wl,--no-undefined # 链接选项，PUBLIC（最终链接可见）
   LINK_DIRS build/libs/t1         # 链接目录，PUBLIC 但仅含 BUILD_INTERFACE（不导出）
   STANDARD 20                     # C++ 标准（target_compile_features cxx_std_20）
-  UNITY ON)                       # CMake Unity build（按模块合并编译单元）
+  UNITY ON                        # CMake Unity build（按模块合并编译单元）
+  PRIVATE_INCLUDE private         # 仅本模块可见的私有头
+  INTERNAL_INCLUDE internal       # 本模块及直接依赖可见，不向公共消费者导出
+  GENERATED_INCLUDE ${CMAKE_CURRENT_BINARY_DIR}/gen) # 生成头目录（构建接口）
 ```
 
 支持 `$<CONFIG:...>` 生成器表达式，例如 `COMPILE_OPTIONS $<$<CONFIG:Debug>:-O0>`。
 
-**头文件目录不可设置**：模块的 include 根固定为自身 `inc/` + 已声明依赖，这是非传递可见性的基础；传入 `INCLUDE_DIRS` 会配置期报错。generated 头请放到模块 `inc/`（protobuf 由集成自动处理 gen 目录）。纯头文件模块无编译单元，也会被拒绝。
+**头文件目录不可任意设置**：公共 include 根仍固定为自身 `inc/` + 已声明依赖，传入 `INCLUDE_DIRS` 会配置期报错。受控扩展点有三种：`PRIVATE_INCLUDE`（仅本模块）、`INTERNAL_INCLUDE`（本模块 + 直接依赖，不导出）、`GENERATED_INCLUDE`（生成头，构建接口可见）。纯头文件模块无编译单元，不能使用 `PRIVATE_INCLUDE`/`INTERNAL_INCLUDE`，但可用 `GENERATED_INCLUDE`。
 
 **C 模块**：模块含 `.c` 源时需项目启用 C 语言（`project(... LANGUAGES C CXX)` 或目录内 `enable_language(C)`）；否则 `module_deps()` 报清晰错误。`c_module` 用例验证 C 库被 C++ 模块消费。
 
@@ -324,7 +327,7 @@ ctest --test-dir build --output-on-failure
 
 ```bash
 ./build.sh                              # 构建 examples/simple1（独立示例）
-./build.sh --framework-tests            # 构建并运行 65 个框架回归用例
+./build.sh --framework-tests            # 构建并运行 71 个框架回归用例
 ./build.sh --clean -i /tmp/prefix       # 清理后构建测试，再安装到 /tmp/prefix
 ./build.sh --test-only                  # 仅跑测试
 ./build.sh --no-strict                  # 关闭 STRICT_PUBLIC_HEADERS 检查
@@ -394,6 +397,12 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `neg_options_include_dirs` | 配置失败 | `INCLUDE_DIRS` 被拒绝（include 根固定） |
 | `neg_c_language` | 配置失败 | 有 `.c` 但未启用 C 语言时清晰报错 |
 | `neg_public_includes_private` | 配置失败 | 公共头 include 自身 `src/` 私有头被拒绝（strict） |
+| `private_include` | 通过 | `PRIVATE_INCLUDE` 私有头仅模块自身可见 |
+| `private_include_leak` | 编译失败 | 消费者 include 依赖模块的私有头 → `No such file` |
+| `internal_include` | 通过 | `INTERNAL_INCLUDE` 对直接依赖可见 |
+| `internal_transitive` | 编译失败 | `INTERNAL_INCLUDE` 不传递到间接依赖 → `No such file` |
+| `generated_include` | 通过 | `GENERATED_INCLUDE` 生成头可编译 |
+| `generated_public` | 通过 | 生成头对直接依赖可见 |
 | `neg_auto_check` | 配置失败 | 未显式调用 `module_deps_check()` 也会在 finalize 自动检查 |
 | `proto_install` | 通过 | protobuf 包安装后由 `find_dependency(protobuf CONFIG)` 消费成功 |
 | `proto_import_install` | 通过 | 跨模块 proto import 的包安装后消费成功（输出 6；消费者链接两个模块） |
@@ -414,6 +423,7 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `unity_build` | 通过 | `module_deps_options(UNITY ON)` 实际启用 Unity 编译 |
 | `new_module_script` | 通过 | 脚本创建模块并在 `module_deps_check()` 前插入声明 |
 | `leveldb_app` / `ft_leveldb_smoke` | 运行 | real-leveldb：打开临时 DB 并 Put/Get |
+| `real-leveldb` | 通过 | LevelDB P2：内部头 private/internal、生成 port_config、strict 公共头检查 |
 | `eclipse_project` | 通过 | 从 `compile_commands.json` 生成 `.project/.cproject`，树形链接与 include/define 校验通过 |
 
 ## 覆盖率
@@ -502,7 +512,7 @@ examples/
 │   │   └── third_party/json/inc
 │   └── ft/                    # 功能测试（module_deps_ft + GTest）
 ├── simple2/                   # 后续示例
-└── real-leveldb/              # 真实 LevelDB 多模块示例（P1）
+└── real-leveldb/              # 真实 LevelDB 多模块示例（P2）
     ├── CMakeLists.txt
     ├── code/app/
     ├── ft/leveldb_smoke/
