@@ -56,6 +56,27 @@ def expected_top_entries(source, project):
     return out
 
 
+def expected_source_entries(source, project):
+    """Source entries for the generator's project modes.
+
+    A project located exactly at SOURCE_DIR/<top> (e.g. SOURCE_DIR/ft) uses
+    "." as its own source entry because the project root is that source dir.
+    Nested projects (SOURCE_DIR/ft/eclipse) keep their top-level entry and
+    exclude the project subtree there.
+    """
+    top = expected_top_entries(source, project)
+    project = real(project)
+    source = real(source)
+    top_dirs = [n for n in top if os.path.isdir(os.path.join(source, n))]
+    if project != source:
+        parent = os.path.dirname(project)
+        name = os.path.basename(project)
+        if (parent == source and not name.startswith(".") and
+                name != "build" and not name.startswith("build-")):
+            return sorted(top_dirs + ["."])
+    return sorted(top_dirs)
+
+
 def parse_project(path):
     tree = ET.parse(path)
     root = tree.getroot()
@@ -75,12 +96,15 @@ def parse_cproject(path):
     tree = ET.parse(path)
     root = tree.getroot()
     src = []
+    src_excl = {}
     incs = []
     macros = {}
     for p in root.findall(".//storageModule[@moduleId='org.eclipse.cdt.core.pathentry']/pathentry"):
         kind = p.get("kind")
         if kind == "src":
-            src.append(p.get("path"))
+            path_val = p.get("path")
+            src.append(path_val)
+            src_excl[path_val] = p.get("excluding", "")
         elif kind == "inc":
             incs.append((p.get("include"), p.get("system") == "true"))
         elif kind == "mac":
@@ -89,7 +113,7 @@ def parse_cproject(path):
             if name in macros:
                 err(f"duplicate macro '{name}'")
             macros[name] = val
-    return root, src, incs, macros
+    return root, src, src_excl, incs, macros
 
 
 def parse_compile_command(cmd, cwd):
@@ -152,7 +176,7 @@ def main():
 
     try:
         _, natures, commands, links = parse_project(pj_path)
-        _, src_entries, inc_entries, macros = parse_cproject(cp_path)
+        _, src_entries, src_excl, inc_entries, macros = parse_cproject(cp_path)
     except ET.ParseError as e:
         err(f"XML parse error: {e}")
         return fail()
@@ -168,6 +192,7 @@ def main():
         err("missing makeBuilder build command")
 
     top = expected_top_entries(source, project)
+    expected_src = expected_source_entries(source, project)
     root_mode = (project == source)
     if root_mode:
         if links:
@@ -188,14 +213,23 @@ def main():
             if meta["location"] and real(meta["location"]) != real(p):
                 err(f"link '{name}' location {meta['location']} != {p}")
 
-    top_dirs = [n for n in top if os.path.isdir(os.path.join(source, n))]
-    if set(src_entries) != set(top_dirs):
-        err(f"source entries {sorted(src_entries)} != top-level dirs {sorted(top_dirs)}")
+    if set(src_entries) != set(expected_src):
+        err(f"source entries {sorted(src_entries)} != expected entries {sorted(expected_src)}")
 
     for p in src_entries:
         full = os.path.join(source, p) if not os.path.isabs(p) else p
         if not os.path.isdir(full):
             err(f"source entry does not exist as a directory: {p}")
+
+    # A nested project (SOURCE_DIR/ft/eclipse) must be excluded from its
+    # containing source entry; otherwise Eclipse indexes generated project files.
+    project_rel = os.path.relpath(project, source)
+    if project_rel != "." and not project_rel.startswith(".." + os.sep) and not os.path.isabs(project_rel):
+        top_name = project_rel.split(os.sep)[0]
+        if top_name in src_entries and top_name != project_rel:
+            expected_exclude = f"{project_rel}/**"
+            if expected_exclude not in src_excl.get(top_name, ""):
+                err(f"source entry '{top_name}' does not exclude project subtree '{expected_exclude}'")
 
     for inc, system in inc_entries:
         full = real(inc)
@@ -239,7 +273,12 @@ def main():
             rel = os.path.relpath(f, source)
             top_name = rel.split(os.sep)[0]
             if top_name not in src_entries:
-                err(f"compiled source not covered by a source entry: {rel}")
+                project_rel = os.path.relpath(project, source)
+                covered_by_root_entry = (
+                    "." in src_entries and
+                    (project_rel == top_name or project_rel.startswith(top_name + os.sep)))
+                if not covered_by_root_entry:
+                    err(f"compiled source not covered by a source entry: {rel}")
 
     if not all_compile_incs:
         err("no include flags found in compile database")

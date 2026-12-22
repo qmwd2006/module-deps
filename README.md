@@ -352,7 +352,7 @@ ctest --test-dir build --output-on-failure
 
 ```bash
 ./build.sh                              # 构建 examples/simple1（独立示例）
-./build.sh --framework-tests            # 构建并运行 79 个框架回归用例
+./build.sh --framework-tests            # 构建并运行 80 个框架回归用例
 ./build.sh --clean -i /tmp/prefix       # 清理后构建测试，再安装到 /tmp/prefix
 ./build.sh --test-only                  # 仅跑测试
 ./build.sh --no-strict                  # 关闭 STRICT_PUBLIC_HEADERS 检查
@@ -403,7 +403,7 @@ CI：`.github/workflows/ci.yml` 在 push/PR 上装好 `cmake/g++/protobuf` 后�
 | `default_options_order` | 配置失败 | 默认选项必须在模块声明前调用 |
 | `default_options_language` | 通过 | `CXX_COMPILE_OPTIONS` / `C_COMPILE_OPTIONS` 只作用于对应语言 |
 | `module_options_language` | 通过 | `CXX_DEFINITIONS` / `C_DEFINITIONS` 只作用于对应语言 |
-| `module_options_language` | 通过 | `CXX_DEFINITIONS` / `C_DEFINITIONS` 只作用于对应语言 |
+| `eclipse_project_descendant` | 通过 | `ft/` 及其多级子目录中的工程 source entry/链接检查 |
 | `c_module` | 编译通过 | `.c` 模块（启用 C）被 C++ 模块消费 |
 | `std_standard` | 编译通过 | `STANDARD 20` 让模块用 C++20（项目默认 17） |
 | `linkopts` | 通过 | `LINK_OPTIONS` 进入链接命令且可运行 |

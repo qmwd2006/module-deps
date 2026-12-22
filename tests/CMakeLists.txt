@@ -229,3 +229,13 @@ add_test(NAME eclipse_project
     -DNAME=${MODULE_DEPS_EXAMPLE}
     -DCXX=${CMAKE_CXX_COMPILER}
     -P ${CMAKE_CURRENT_SOURCE_DIR}/eclipse_project_test.cmake)
+
+add_test(NAME eclipse_project_descendant
+  COMMAND ${CMAKE_COMMAND}
+    -DROOT=${CMAKE_SOURCE_DIR}
+    -DSOURCE_DIR=${CMAKE_SOURCE_DIR}/examples/${MODULE_DEPS_EXAMPLE}
+    -DBUILD_DIR=${CMAKE_BINARY_DIR}
+    -DBIN=${CMAKE_BINARY_DIR}/testcases/eclipse-project-descendant
+    -DNAME=${MODULE_DEPS_EXAMPLE}
+    -DCXX=${CMAKE_CXX_COMPILER}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/eclipse_project_descendant_test.cmake)

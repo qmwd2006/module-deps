@@ -273,8 +273,15 @@ endforeach()
 set(_root_mode 0)
 set(_descendant 0)
 set(_parent_n 0)
+set(_project_mode "outside")
+set(_project_rel "")
+set(_project_top "")
+set(_project_top_source 0)
+set(_project_nested 0)
+
 if(PROJECT_DIR STREQUAL SOURCE_DIR)
   set(_root_mode 1)
+  set(_project_mode "root")
 else()
   file(RELATIVE_PATH _up "${PROJECT_DIR}" "${SOURCE_DIR}")
   string(REGEX REPLACE "/+$" "" _up "${_up}")
@@ -282,6 +289,31 @@ else()
     set(_descendant 1)
     string(REPLACE "/" ";" _up_parts "${_up}")
     list(LENGTH _up_parts _parent_n)
+  endif()
+
+  file(RELATIVE_PATH _source_to_project "${SOURCE_DIR}" "${PROJECT_DIR}")
+  string(REGEX REPLACE "/+$" "" _source_to_project "${_source_to_project}")
+  if(NOT _source_to_project MATCHES "^\\.\\.(/|$)"
+     AND NOT IS_ABSOLUTE "${_source_to_project}")
+    set(_project_rel "${_source_to_project}")
+    string(FIND "${_project_rel}" "/" _project_slash)
+    if(_project_slash EQUAL -1)
+      set(_project_top "${_project_rel}")
+      set(_project_nested 0)
+    else()
+      string(SUBSTRING "${_project_rel}" 0 ${_project_slash} _project_top)
+      set(_project_nested 1)
+    endif()
+    if(IS_DIRECTORY "${SOURCE_DIR}/${_project_top}"
+       AND NOT _project_top MATCHES "^[.]"
+       AND NOT _project_top MATCHES "^build($|[-_.])")
+      set(_project_top_source 1)
+      if(_project_nested)
+        set(_project_mode "inside_nested")
+      else()
+        set(_project_mode "inside_top")
+      endif()
+    endif()
   endif()
 endif()
 
@@ -316,11 +348,26 @@ endif()
 # ---------------------------------------------------------------------------
 # source entries
 # ---------------------------------------------------------------------------
+set(_source_excl "build*|.git*|.eclipse*|**/CMakeFiles/*")
+set(_source_meta_excl "**/.project|**/.cproject|**/.settings/**")
 set(_source_paths "")
+
+# If the project root is a top-level source directory (for example ft/),
+# that directory is the project itself, not a linked child. Use ".", i.e. the
+# project root, as its source entry so ft/** remains indexed.
+if(_project_mode STREQUAL "inside_top")
+  string(APPEND _source_paths
+    "        <pathentry excluding=\"${_source_excl}|${_source_meta_excl}\" kind=\"src\" path=\".\"/>\n")
+endif()
+
 foreach(_d IN LISTS _top_dirs)
   _md_xml_escape(_d_x "${_d}")
+  set(_entry_excl "${_source_excl}")
+  if(_project_mode STREQUAL "inside_nested" AND _d STREQUAL _project_top)
+    string(APPEND _entry_excl "|${_project_rel}/**|${_source_meta_excl}")
+  endif()
   string(APPEND _source_paths
-    "        <pathentry excluding=\"build*|.git*|.eclipse*|**/CMakeFiles/*\" kind=\"src\" path=\"${_d_x}\"/>\n")
+    "        <pathentry excluding=\"${_entry_excl}\" kind=\"src\" path=\"${_d_x}\"/>\n")
 endforeach()
 
 # ---------------------------------------------------------------------------

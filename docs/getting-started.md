@@ -173,5 +173,5 @@ module_deps_export_includes("${CMAKE_BINARY_DIR}/includes.json")
 ## 9. 下一步
 
 - 完整 API 与设计：`README.md`
-- 示例依赖图与 79 个测试：`CMakeLists.txt`、`tests/`、`ft/`
+- 示例依赖图与 80 个测试：`CMakeLists.txt`、`tests/`、`ft/`
 - CI：`.github/workflows/ci.yml`

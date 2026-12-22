@@ -304,6 +304,43 @@ jobs:
             --require-index \
             --clean-workspace
 
+      - name: Build LevelDB Eclipse project under ft
+        run: |
+          ./build.sh --clean --no-test --example real-leveldb \
+            --eclipse --eclipse-dir "$PWD/examples/real-leveldb/ft/eclipse-ci"
+
+      - name: Verify LevelDB Eclipse project under ft
+        env:
+          ECLIPSE_VM: ${{ env.JAVA_HOME }}/bin/java
+        run: |
+          scripts/verify_eclipse_headless.sh \
+            --eclipse-home "$RUNNER_TEMP/eclipse-cpp" \
+            --project-dir "$PWD/examples/real-leveldb/ft/eclipse-ci" \
+            --workspace "$RUNNER_TEMP/eclipse-ws-ft" \
+            --name real-leveldb \
+            --build \
+            --require-index \
+            --clean-workspace
+
+      - name: Build LevelDB Eclipse project at ft root
+        run: |
+          rm -rf examples/real-leveldb/ft/eclipse-ci
+          ./build.sh --clean --no-test --example real-leveldb \
+            --eclipse --eclipse-dir "$PWD/examples/real-leveldb/ft"
+
+      - name: Verify LevelDB Eclipse project at ft root
+        env:
+          ECLIPSE_VM: ${{ env.JAVA_HOME }}/bin/java
+        run: |
+          scripts/verify_eclipse_headless.sh \
+            --eclipse-home "$RUNNER_TEMP/eclipse-cpp" \
+            --project-dir "$PWD/examples/real-leveldb/ft" \
+            --workspace "$RUNNER_TEMP/eclipse-ws-ft-root" \
+            --name real-leveldb \
+            --build \
+            --require-index \
+            --clean-workspace
+
       - name: Upload Eclipse logs
         if: failure()
         uses: actions/upload-artifact@v5
@@ -312,4 +349,6 @@ jobs:
           path: |
             ${{ runner.temp }}/eclipse-ws
             ${{ runner.temp }}/eclipse-ws-real-leveldb
+            ${{ runner.temp }}/eclipse-ws-ft
+            ${{ runner.temp }}/eclipse-ws-ft-root
 
